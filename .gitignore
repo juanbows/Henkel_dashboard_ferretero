@@ -1,0 +1,23 @@
+# Datos fuente reales (clientes, NITs, ventas) — nunca van al repo, ver Ley 1581
+Ruteros/
+Ventas/
+sgi (con coordenadas)/
+
+# Supabase local
+supabase/.temp/
+supabase/.branches/
+
+# Entornos / secretos
+.env
+.env.*
+!.env.example
+
+# Node / frontend
+node_modules/
+dist/
+build/
+*.local
+
+# Herramientas locales
+.claude/
+.DS_Store
