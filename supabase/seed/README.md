@@ -1,0 +1,68 @@
+# Seed data — alcance CENTRO / 5 rutas activas de julio 2026
+
+Generado por `supabase/etl/preparar_seed_centro.py`. **Esto NO se conecta a Supabase ni ejecuta ningún INSERT** — son CSV de staging con llaves naturales (`codigo_ruta`, `nit`, `id_punto_sgi`, `nombre` de vendedor, `cod_producto`, nombres de zona/marca/categoria) en vez de IDs numéricos, porque los IDs reales los asigna Postgres (`generated always as identity`) al cargar. El loader que inserte esto en Supabase debe resolver esas llaves naturales contra los IDs recién generados, en este orden de dependencia:
+
+`regionales → canales → zonas → rutas → vendedores → clientes → asignaciones_ruta → rutas_puntos → marcas/categorias → subcategorias → productos → visitas → ventas`
+
+## Filas por tabla
+
+| Tabla | Filas | Fuente |
+|---|---:|---|
+| regionales | 1 | fijo ("CENTRO") |
+| canales | 1 | fijo ("FERRETERO") |
+| zonas | 30 | `Ruteros/CENTRO/*.xlsx` (columna ZONA por cliente) |
+| rutas | 5 | fijo (ESF-D-007..011) |
+| vendedores | 22 | SGI visitas + sell-out, ver limitación abajo |
+| asignaciones_ruta | 13 | SGI visitas (rango de fechas observado) |
+| clientes | 1.676 | `coordenadas/PDV ADHESIVOS.xlsx` + 26 coords manuales (100% del alcance), acotado a Ruteros/CENTRO |
+| rutas_puntos | 2.052 | `Ruteros/CENTRO/*.xlsx` (planificación) |
+| visitas | 30.699 | `sgi/*.csv`, acotado a PDV del rutero activo |
+| marcas | 4 | `Ventas/sell out.xlsx` |
+| categorias | 9 | `Ventas/sell out.xlsx` |
+| subcategorias | 24 | `Ventas/sell out.xlsx` |
+| productos | 77 | `Ventas/sell out.xlsx` |
+| distribuidores / estados_pedido / estados_producto / causales_no_entrega | 0 | esos campos están 0% poblados en `sell out` para CENTRO — no es un descuido |
+| ventas | 44.980 | `Ventas/sell out.xlsx`, deduplicado, unido a clientes por NIT |
+
+`_rutas_puntos_resecuenciados.csv` es un archivo aparte (no es una tabla del esquema) que registra qué filas cambiaron de número de orden y por qué — ver punto 9 más abajo. `rutas_puntos.csv` ya no viola el `UNIQUE` del esquema (0 choques tras resecuenciar).
+
+## Decisiones e inferencias que alguien de negocio debería confirmar
+
+1. ~~Vendedores: dos sistemas sin llave común~~ **resuelto en su mayor parte (2026-07-31).** SGI (`ASESOR`/`SUPERVISOR`) y `sell out` (`ASM`/`MERCAIMPULSADOR`) no comparten un ID de empleado, solo nombres en texto libre. Cruce por nombre exacto: 4 de 13 coincidieron literal. Además se encontró un patrón sistemático: `sell out` trunca el nombre completo de SGI (le quita el primer nombre y/o el segundo apellido). Se verificaron 5 parejas candidatas por ese patrón y las 5 coinciden también en la misma ruta en ambos sistemas (evidencia independiente del nombre) — confirmadas por el usuario y fusionadas bajo el nombre completo de SGI (`NOMBRE_CANONICO` en el script). Total: 22 → 17 vendedores. Quedan 8 sin candidato (6 solo-SGI, 2 solo-sell-out) que se mantienen separados por no tener con qué emparejarlos: `JHON JAIRO GUTIERREZ RIAÑO`, `SERGIO ANDRES ARDILA HERRAN`, `BRANDON VÁSQUEZ SANCHEZ`, `FREDDY ALEXIS CEPEDA RINCON`, `ADRIANA JAZMIN DIAZ ANZOLA`, `JAIRO ANDRES LOPEZ CORTES`, `YEISSON EDUARDO SANCHEZ VELANDIA`, `DIDIER KARIN PAZ`.
+2. ~~`SUPERVISOR` de SGI mapeado a `rol = 'ASM'`~~ **confirmado (2026-07-31).** GERSON RAUL RAMIREZ CARRILLO es el ASM vigente; reemplazó a ANGELA CASTRO (la que aparece como ASM en todo el histórico de `sell out`, que no se ha actualizado). Angela se carga igual — existió de verdad — pero con `activo = false`; Gerson con `activo = true`. El supervisor vigente de todos los `MERCAIMPULSADOR` que antes apuntaban a Angela por defecto ahora apunta a Gerson.
+3. **`rutas.zona_id` se deja sin asignar.** Cada ruta cubre entre 5 y 9 zonas distintas (verificado), no una sola — el esquema modela `zona_id` como singular por ruta, lo cual no calza con los datos reales. La zona real vive en `clientes.zona_id`, que sí se pobló.
+4. **`visitas.resultado` remapeado desde el catálogo real de SGI (14 valores) a los 4 del CHECK.** Es una inferencia de negocio (ver tabla `ESTADO_A_RESULTADO` en el script). El valor real de SGI se preserva en la columna extra `_estado_real_sgi` para no perder información — ningún valor real mapeó a `RECHAZADO`, el catálogo de SGI no distingue "el cliente rechazó la visita" de otras razones de no-visita.
+5. **`ventas.fecha_pedido` aproximada al primer día del mes en 69% de los casos.** `FECHA REAL PEDIDO` solo está poblada en 30.9% de las filas de `sell out` en CENTRO; cuando falta, se usa el 1° del mes/año reportado. Columna extra `_fecha_aproximada_al_mes` marca cuáles.
+6. ~~`ventas.cliente_id` solo resuelve el 71.5% de las filas~~ **retomado (2026-07-31).** 32.160 de 44.980 sí resuelven; las 12.820 restantes (1.821 NIT distintos, excluyendo el genérico `NIT 1`) se segmentaron por potencial (RFM simplificado) en `_ventas_clientes_potenciales.csv`: 507 ALTO, 1.021 MEDIO, 293 BAJO. Ver detalle y advertencias (concentración en ESF-D-007) en `docs/hallazgos-visitas-sgi.md`. Esto es informativo, no cambia la carga: esas 12.820 filas de `ventas` siguen yendo con `cliente_id = NULL`.
+   - **Corrección aplicada (2026-07-31):** el posible duplicado de identidad detectado en el punto anterior sí era real — confirmado por el usuario. `NIT 80796756` (OMAR EDUARDO SEPULVEDA FLOREZ, aparecía en ESF-D-007) era un NIT mal digitado del mismo `NIT 807967566` (aparecía en ESF-D-010). Las 58 filas de `ventas` con el NIT viejo se consolidaron bajo `807967566` / `ESF-D-010` (`NIT_CORRECTIONS` en el script) — ya no hay ninguna fila con el NIT incorrecto.
+7. **`ventas.producto_id` = `cod_producto`, con una sola descripción por código.** 56 de los 77 códigos de producto tenían más de una descripción distinta en la fuente (variantes de empaque/tier de precio); se tomó la más frecuente. Las demás variantes no se guardaron.
+8. **`ventas.cantidad_vendida` negativa en 7.09% de las filas (3.187).** No es un error: son devoluciones/notas crédito (cantidad y valor negativos consistentes entre sí). El esquema no tiene CHECK de signo, así que cargan sin problema.
+9. ~~Conflicto real de `UNIQUE` en `rutas_puntos`~~ **resuelto (2026-07-31).** Eran 15 combinaciones (ruta, fecha, orden) con 2 PDV en el mismo slot, más 1 fila 100% duplicada. Antes de tocar nada se verificó contra el historial real de visitas SGI para los 3 días anteriores al corte del export (2026-07-29): **en los 3, ambos PDV de cada choque sí fueron visitados ese día** — no es que uno esté mal, es que el archivo fuente numeró dos paradas reales con el mismo consecutivo. Se resecuenciaron los 4 días afectados completos (89 filas, no solo las que chocaban), ordenando por hora real de la visita ese día cuando existe, y por orden de aparición en el Excel original cuando no (el día `ESF-D-010 2026-07-30` es posterior al corte del export SGI, así que su orden final es por posición en el Excel, no verificado contra una visita real). Detalle de qué cambió en `_rutas_puntos_resecuenciados.csv`. La fila 100% duplicada (`ESF-D-011`, `2026-07-07`, orden 24, mismo PDV dos veces) se eliminó directamente. `rutas_puntos.csv` ya no viola el UNIQUE del esquema.
+10. ~~2 PDV siguen sin coordenada~~ **resuelto (2026-07-31): 100% de coordenadas.** `2362902` (SONIA AREVALO) quedó en Medellín (lat 6.22, lon -75.56) pese a estar en la ruta ESF-D-009 (CENTRO/Bogotá) — confirmado explícitamente por el usuario como correcto, no es un error de geocodificación. Vale la pena que quien revise el mapa sepa que va a ver un punto fuera de Bogotá a propósito.
+11. **NIT usado como llave de unión en vez de `ID PUNTO`** porque `sell out` trae `ID PUNTO = 0` en el 100% de las filas de CENTRO. El puente NIT↔`id_punto_sgi` (desde `Ruteros/CENTRO`) es limpio: 1.676↔1.676, 0 colisiones.
+12. **`clientes.tiene_rut` y `ventas.extraruta`** se cargan en `false` por defecto — no hay dato fuente para ninguno de los dos en este alcance, no es una afirmación de que sea así.
+13. **2 filas de `Ruteros/CENTRO` con fecha corrupta, descartadas.** El PDV `2175513` (ESF-D-010) trae un número crudo (`102624.588...`) en la celda de fecha en vez de una fecha real — no decodifica a ningún serial de Excel razonable (da un siglo sin sentido), así que se trata como dato corrupto y se descarta en vez de inventar una fecha. `rutas_puntos` bajó de 2.054 a 2.052 filas por esto.
+
+## El loader — ya probado de punta a punta
+
+`supabase/etl/cargar_seed_centro.sql` + `cargar_seed_centro.sh` cargan estos CSV a las tablas reales, resolviendo cada llave natural contra el ID que Postgres genera (staging tables temporales + `insert ... select ... join`). Aborta si `clientes`/`ventas` ya tienen filas (para no duplicar en una segunda corrida), y al final valida que cada tabla haya cargado exactamente el mismo número de filas que su CSV.
+
+**Se probó de verdad, no solo se escribió:** se montó un Postgres 16 local (sin Docker, sin sudo — binarios de `apt` directo) con un stub de PostGIS (no se pudo instalar la extensión real sin privilegios de root) y se corrió el loader completo contra el esquema real de la migración. Las 14 tablas cargaron el 100% de sus filas y la transacción cerró con `COMMIT`. Esto encontró y corrigió 2 bugs reales antes de que llegaran a tu Supabase:
+- `\copy` no interpola variables de psql en el nombre de archivo en esta versión — se resolvió con el wrapper de shell que reemplaza la ruta antes de invocar `psql`.
+- Un `RAISE EXCEPTION` con un `100%` literal en el mensaje rompía la validación final (Postgres interpreta `%` como placeholder) — se escapó como `100%%`.
+
+Uso contra tu Supabase real:
+
+```
+supabase/etl/cargar_seed_centro.sh "$DATABASE_URL"
+```
+
+`DATABASE_URL` debe ser la conexión con `service_role`/superusuario (las tablas tienen RLS activo sin policies todavía — con `anon` no vas a poder insertar nada). No la pegues en el chat ni la comitees; pasala como variable de entorno en el momento.
+
+## Cómo volver a generar el seed (CSV)
+
+```
+python3 supabase/etl/preparar_seed_centro.py
+```
+
+Lee directamente de `coordenadas/`, `Ruteros/CENTRO/`, `sgi/`, `Ventas/sell out.xlsx` y sobrescribe todo `supabase/seed/*.csv`.

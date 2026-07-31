@@ -2,6 +2,13 @@
 Ruteros/
 Ventas/
 sgi (con coordenadas)/
+sgi/
+coordenadas/
+
+# Seed data generado (mismos datos reales de clientes/NIT/ventas, ya
+# transformados pero igual de sensibles) — se regenera con
+# supabase/etl/preparar_seed_centro.py, no se comitea
+supabase/seed/*.csv
 
 # Supabase local
 supabase/.temp/
@@ -21,3 +28,6 @@ build/
 # Herramientas locales
 .claude/
 .DS_Store
+
+# Metadata de descarga de Windows (NTFS Alternate Data Stream)
+*:Zone.Identifier
