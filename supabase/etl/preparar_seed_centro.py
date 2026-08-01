@@ -226,23 +226,23 @@ def add_vendedor(nombre, rol, supervisor_nombre, fuente, activo="true"):
     else:
         vendedores[key] = {"nombre": nombre, "rol": rol, "supervisor_nombre": supervisor_nombre, "activo": activo, "_fuente": fuente}
 
-# ASM actual confirmado por el usuario (2026-07-31): GERSON RAUL RAMIREZ CARRILLO
-# reemplazo a ANGELA CASTRO. `sell out` todavia no se ha actualizado y sigue
-# mostrando a Angela como ASM en todo su historico -- se carga igual (existio
-# de verdad) pero como inactiva, y ella deja de usarse como supervisor de los
-# mercaimpulsadores; el supervisor vigente de todos es Gerson.
-ASM_ACTUAL = next(iter(supervisores_sgi))  # "GERSON RAUL RAMIREZ CARRILLO"
+# Jerarquia confirmada por el usuario (2026-07-31):
+#   MERCAIMPULSADOR -> ASM (ANGELA CASTRO, vigente en esa zona) -> COORDINADOR
+#   (GERSON RAUL RAMIREZ CARRILLO, coordina toda la zona en general).
+# El SUPERVISOR de SGI es Gerson (coordinador), no el ASM directo de los
+# mercaimpulsadores -- ese es Angela. Requiere el rol 'COORDINADOR', agregado
+# en la migracion 20260731190000_agrega_rol_coordinador.sql.
+COORDINADOR_NOMBRE = next(iter(supervisores_sgi))  # "GERSON RAUL RAMIREZ CARRILLO"
+ASM_NOMBRE = next(iter(asm_sellout))  # "ANGELA CASTRO" -- unico valor en el alcance
 
 for nombre, sup in asesores_sgi.items():
-    add_vendedor(nombre, "MERCAIMPULSADOR", sup, "SGI_visitas")
+    add_vendedor(nombre, "MERCAIMPULSADOR", ASM_NOMBRE, "SGI_visitas")
 for nombre in supervisores_sgi:
-    # confirmado por el usuario 2026-07-31: es el ASM vigente de esta zona.
-    add_vendedor(nombre, "ASM", None, "SGI_visitas (confirmado como ASM vigente)")
+    add_vendedor(nombre, "COORDINADOR", None, "SGI_visitas (confirmado 2026-07-31: coordinador general, no ASM directo)")
 for nombre in merc_sellout:
-    add_vendedor(nombre, "MERCAIMPULSADOR", ASM_ACTUAL if nombre not in asm_sellout else None, "sell_out")
+    add_vendedor(nombre, "MERCAIMPULSADOR", ASM_NOMBRE if nombre not in asm_sellout else None, "sell_out")
 for nombre in asm_sellout:
-    activo = "false" if nombre != ASM_ACTUAL else "true"
-    add_vendedor(nombre, "ASM", None, "sell_out", activo=activo)
+    add_vendedor(nombre, "ASM", COORDINADOR_NOMBRE, "sell_out", activo="true")
 
 vendedores_rows = list(vendedores.values())
 write_csv("vendedores", vendedores_rows, ["nombre", "rol", "supervisor_nombre", "activo", "_fuente"])

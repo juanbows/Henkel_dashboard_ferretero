@@ -3,8 +3,9 @@
 -- (codigo_ruta, nit, nombre de vendedor, cod_producto, etc.) contra los IDs
 -- que Postgres genera al insertar.
 --
--- Requiere que la migracion supabase/migrations/20260730104821_esquema_inicial.sql
--- ya este aplicada. No corre por si sola.
+-- Requiere que las migraciones de supabase/migrations/ ya esten aplicadas
+-- (20260730104821_esquema_inicial.sql y 20260731190000_agrega_rol_coordinador.sql).
+-- No corre por si sola.
 --
 -- Uso: NO se llama directo con psql -f (los \copy no interpolan variables
 -- de psql para el nombre de archivo en esta version). Usar el wrapper:
@@ -108,7 +109,7 @@ select nombre, rol, activo::boolean from stg_vendedores;
 update vendedores v
 set supervisor_id = sup.vendedor_id
 from stg_vendedores s
-join vendedores sup on sup.nombre = s.supervisor_nombre and sup.rol = 'ASM'
+join vendedores sup on sup.nombre = s.supervisor_nombre
 where v.nombre = s.nombre and v.rol = s.rol
   and s.supervisor_nombre is not null and s.supervisor_nombre <> '';
 
