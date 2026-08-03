@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+/* Paleta oficial Henkel — henkel-brand-hub.com/brand-design/colors.html */
+@theme inline {
+  --color-brand-red: #E1000F;
+  --color-brand-green: #175641;
+  --color-brand-orange: #FBA700;
+  --color-brand-aqua: #005FBE;
+  --color-brand-warm-grey: #DED7D6;
+  --color-brand-sage: #BFCFBE;
+  --color-text-body: #3B3B3B;
+  --color-surface: #F9F9F9;
+
+  --font-brand: "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-base: "Segoe UI", -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+:root {
+  background-color: var(--color-surface);
+  color: var(--color-text-body);
+  font-family: var(--font-base);
+}
+
+h1, h2, h3, h4, .brand-font {
+  font-family: var(--font-brand);
+}
