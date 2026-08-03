@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type { DiaRendimiento } from "../data/datosEjemplo";
 
 const HK_AQUA = "#005FBE";
+const HK_RED = "#E1000F";
 const GRID = "#E4E7E8"; // un paso fuera de la superficie blanca, recesivo
 const INK_MUTED = "#6E767C";
 const INK_SECONDARY = "#4B535A";
@@ -26,9 +27,17 @@ const nombresMes: Record<string, string> = {
   "05": "mayo", "06": "junio", "07": "julio",
 };
 
-export function GraficoRendimientoTrimestral({ dias }: { dias: DiaRendimiento[] }) {
+export function GraficoRendimientoTrimestral({
+  dias,
+  diaDestacado,
+}: {
+  dias: DiaRendimiento[];
+  /** fecha YYYY-MM-DD a marcar de forma permanente, ej. el día que se acaba de hacer clic */
+  diaDestacado?: string;
+}) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  const idxDestacado = diaDestacado ? dias.findIndex((d) => d.fecha === diaDestacado) : -1;
 
   const anchoUtil = ANCHO - PAD_IZQ - PAD_DER;
   const altoUtil = ALTO - PAD_ARR - PAD_ABJ;
@@ -107,6 +116,23 @@ export function GraficoRendimientoTrimestral({ dias }: { dias: DiaRendimiento[] 
 
         {/* Marcador del último punto */}
         <circle cx={x(dias.length - 1)} cy={y(dias[dias.length - 1]?.ventaTotal ?? 0)} r={4} fill={HK_AQUA} stroke="#fff" strokeWidth={2} />
+
+        {/* Día destacado (el que se hizo clic) — marcador permanente, no depende del hover */}
+        {idxDestacado >= 0 && (
+          <g>
+            <line
+              x1={x(idxDestacado)}
+              x2={x(idxDestacado)}
+              y1={PAD_ARR}
+              y2={ALTO - PAD_ABJ}
+              stroke={HK_RED}
+              strokeWidth={1}
+              strokeDasharray="3 2"
+              opacity={0.6}
+            />
+            <circle cx={x(idxDestacado)} cy={y(dias[idxDestacado].ventaTotal)} r={6} fill={HK_RED} stroke="#fff" strokeWidth={2} />
+          </g>
+        )}
 
         {/* Crosshair */}
         {activo && hoverIdx !== null && (

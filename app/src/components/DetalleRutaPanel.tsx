@@ -1,5 +1,5 @@
-import { Fragment, useMemo, useState } from "react";
-import { X, ChevronRight, ChevronDown, MapPin, TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { Fragment, useState } from "react";
+import { X, ChevronRight, ChevronDown, MapPin, TrendingUp, TrendingDown, LineChart } from "lucide-react";
 import { ruteroMensualEjemplo, rendimientoTrimestralEjemplo } from "../data/datosEjemplo";
 import { GraficoRendimientoTrimestral } from "./GraficoRendimientoTrimestral";
 
@@ -23,23 +23,6 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
   const dias = ruteroMensualEjemplo[esf as keyof typeof ruteroMensualEjemplo] ?? [];
   const trimestre = rendimientoTrimestralEjemplo[esf as keyof typeof rendimientoTrimestralEjemplo] ?? [];
   const [diaExpandido, setDiaExpandido] = useState<string | null>(null);
-
-  const promediosPorMes = useMemo(() => {
-    const grupos = new Map<string, { suma: number; dias: number }>();
-    for (const d of trimestre) {
-      const g = grupos.get(d.mes) ?? { suma: 0, dias: 0 };
-      g.suma += d.ventaTotal;
-      g.dias += 1;
-      grupos.set(d.mes, g);
-    }
-    const porMes = [...grupos.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([mes, g]) => ({ mes, promedio: g.suma / g.dias }));
-    return porMes.map((m, i) => ({
-      ...m,
-      variacion: i > 0 ? ((m.promedio - porMes[i - 1].promedio) / porMes[i - 1].promedio) * 100 : null,
-    }));
-  }, [trimestre]);
 
   const totalProgramados = dias.reduce((acc, d) => acc + d.puntosProgramados, 0);
   const totalConVenta = dias.reduce((acc, d) => acc + d.puntosConVenta, 0);
@@ -77,33 +60,9 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
         </div>
       </div>
 
-      {/* Rendimiento diario del trimestre */}
-      <div className="p-4 border-b border-gray-100">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">
-          Rendimiento del trimestre — venta diaria
-        </h4>
-        <p className="text-[11px] text-gray-400 mb-2">Mayo a julio 2026, día por día. Pasa el cursor para ver el detalle.</p>
-
-        <GraficoRendimientoTrimestral dias={trimestre} />
-
-        <div className="flex gap-4 mt-2 pt-2 border-t border-gray-50">
-          {promediosPorMes.map((m) => {
-            const Icono = m.variacion === null || Math.abs(m.variacion) < 1 ? Minus : m.variacion > 0 ? TrendingUp : TrendingDown;
-            const color = m.variacion === null || Math.abs(m.variacion) < 1 ? "text-gray-400" : m.variacion > 0 ? "text-brand-green" : "text-brand-red";
-            return (
-              <div key={m.mes} className="flex-1 text-xs">
-                <div className="text-gray-400 capitalize">{new Date(m.mes + "-01T00:00:00").toLocaleDateString("es-CO", { month: "long" })}</div>
-                <div className="flex items-center gap-1 font-medium text-gray-700">
-                  {formatoCOP(Math.round(m.promedio))}/día
-                  <Icono size={11} className={color} />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      <p className="px-4 pt-3 text-[11px] text-gray-400">Clic en un día para ver el detalle de cada parada.</p>
+      <p className="px-4 pt-3 text-[11px] text-gray-400">
+        Clic en un día para ver su rendimiento en el mes y el detalle de cada parada.
+      </p>
 
       <div className="flex-1 overflow-y-auto">
         <table className="w-full text-xs">
@@ -121,6 +80,13 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
               const fecha = new Date(d.fecha + "T00:00:00");
               const promedio = d.puntosConVenta > 0 ? d.ventaTotal / d.puntosConVenta : 0;
               const expandido = diaExpandido === d.fecha;
+              const mesDelDia = d.fecha.slice(0, 7);
+              const diasDelMes = trimestre.filter((t) => t.mes === mesDelDia);
+              const promedioMes = diasDelMes.length
+                ? diasDelMes.reduce((acc, t) => acc + t.ventaTotal, 0) / diasDelMes.length
+                : 0;
+              const variacionVsPromedio = promedioMes > 0 ? ((d.ventaTotal - promedioMes) / promedioMes) * 100 : 0;
+
               return (
                 <Fragment key={d.fecha}>
                   <tr
@@ -141,6 +107,25 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
                   {expandido && (
                     <tr>
                       <td colSpan={5} className="bg-gray-50/70 px-4 py-3">
+                        {/* Rendimiento de la ruta ese mes, con este día marcado */}
+                        <div className="flex items-center justify-between mb-2">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                            <LineChart size={12} />
+                            Rendimiento de {esf} en{" "}
+                            {fecha.toLocaleDateString("es-CO", { month: "long", year: "numeric" })}
+                          </div>
+                          {promedioMes > 0 && (
+                            <div className={`flex items-center gap-1 text-[11px] font-medium ${variacionVsPromedio >= 0 ? "text-brand-green" : "text-brand-red"}`}>
+                              {variacionVsPromedio >= 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
+                              {variacionVsPromedio > 0 ? "+" : ""}
+                              {variacionVsPromedio.toFixed(0)}% vs. promedio del mes
+                            </div>
+                          )}
+                        </div>
+                        <div className="bg-white rounded-lg border border-gray-100 p-2 mb-3">
+                          <GraficoRendimientoTrimestral dias={diasDelMes} diaDestacado={d.fecha} />
+                        </div>
+
                         <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2">
                           <MapPin size={12} />
                           Detalle de paradas — {d.paradas.length} puntos
@@ -183,7 +168,7 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
       </div>
 
       <div className="p-3 border-t border-gray-100 text-[11px] text-gray-400 leading-relaxed">
-        Cifras, comparador y detalle de paradas de ejemplo (generados al azar). La versión real toma las distancias
+        Cifras, rendimiento y detalle de paradas de ejemplo (generados al azar). La versión real toma las distancias
         de <code>tramos_distancia</code> y el historial de <code>visitas</code>/<code>ventas</code> en Supabase.
       </div>
     </div>
