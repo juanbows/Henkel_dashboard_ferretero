@@ -1,8 +1,28 @@
-import { AlertCircle, MapPinned } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertCircle, MapPinned, Store } from "lucide-react";
 import { KpiCard } from "./KpiCard";
-import { RUTAS, HECHOS_REALES, kpisCoberturaEjemplo, cumplimientoPorRutaEjemplo } from "../data/datosEjemplo";
+import {
+  RUTAS,
+  REGIONES,
+  MESES_DISPONIBLES,
+  PDV_POR_ESF,
+  HECHOS_REALES,
+  kpisCoberturaEjemplo,
+  cumplimientoPorRutaEjemplo,
+} from "../data/datosEjemplo";
+
+const TODAS_LAS_RUTAS = "TODAS";
 
 export function CoverageView() {
+  const [esf, setEsf] = useState<string>(TODAS_LAS_RUTAS);
+  const [region, setRegion] = useState<string>(REGIONES[0]);
+  const [mes, setMes] = useState<string>(MESES_DISPONIBLES[0].valor);
+
+  const pdvDelFiltro = useMemo(() => {
+    if (esf === TODAS_LAS_RUTAS) return HECHOS_REALES.totalPuntosVenta;
+    return PDV_POR_ESF[esf as (typeof RUTAS)[number]] ?? 0;
+  }, [esf]);
+
   return (
     <div className="flex-1 flex relative">
       {/* Panel izquierdo */}
@@ -14,14 +34,65 @@ export function CoverageView() {
           </p>
         </div>
 
-        {/* Filtro de ruta */}
+        {/* Filtros */}
         <div className="flex flex-col gap-3">
-          <select className="border border-gray-200 rounded-md p-2 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua">
-            <option>Todas las rutas ({RUTAS.length})</option>
-            {RUTAS.map((r) => (
-              <option key={r}>{r}</option>
-            ))}
-          </select>
+          <div className="text-xs font-semibold uppercase tracking-wider text-gray-400">Filtros</div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-gray-500">ESF (ruta)</label>
+            <select
+              value={esf}
+              onChange={(e) => setEsf(e.target.value)}
+              className="border border-gray-200 rounded-md p-2 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua"
+            >
+              <option value={TODAS_LAS_RUTAS}>Todas las rutas ({RUTAS.length})</option>
+              {RUTAS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-gray-500">Región</label>
+            <select
+              value={region}
+              onChange={(e) => setRegion(e.target.value)}
+              className="border border-gray-200 rounded-md p-2 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua"
+            >
+              {REGIONES.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+            {REGIONES.length === 1 && <p className="text-[11px] text-gray-400">Por ahora solo CENTRO está activo.</p>}
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-gray-500">Mes</label>
+            <select
+              value={mes}
+              onChange={(e) => setMes(e.target.value)}
+              className="border border-gray-200 rounded-md p-2 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua capitalize"
+            >
+              {MESES_DISPONIBLES.map((m) => (
+                <option key={m.valor} value={m.valor} className="capitalize">
+                  {m.etiqueta}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* PDV del ESF filtrado — dato real, consultado contra Supabase */}
+          <div className="flex items-center gap-2 bg-brand-aqua/10 border border-brand-aqua/20 rounded-md px-3 py-2 mt-1">
+            <Store className="text-brand-aqua shrink-0" size={16} />
+            <span className="text-sm text-gray-700">
+              <strong className="brand-font">{pdvDelFiltro.toLocaleString("es-CO")}</strong>{" "}
+              {esf === TODAS_LAS_RUTAS ? "puntos de venta en total" : `puntos de venta en ${esf}`}
+            </span>
+          </div>
         </div>
 
         {/* KPIs */}

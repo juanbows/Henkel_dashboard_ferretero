@@ -6,12 +6,46 @@
 
 export const RUTAS = ["ESF-D-007", "ESF-D-008", "ESF-D-009", "ESF-D-010", "ESF-D-011"] as const;
 
+export const REGIONES = ["CENTRO"] as const;
+
 export const HECHOS_REALES = {
   totalPuntosVenta: 1676,
   rutasActivas: 5,
   puntosSinGeocodificar: 2,
   cuotaMensualDisponible: false,
 };
+
+// Puntos de venta por ESF (ruta) — consulta real contra Supabase el 2026-08-02:
+// count(distinct cliente_id) en rutas_puntos, agrupado por codigo_ruta.
+// La suma (1.679) difiere en 3 del total de clientes (1.676) porque unos pocos
+// puntos aparecen en más de una ruta a lo largo del histórico — no es un error.
+export const PDV_POR_ESF: Record<(typeof RUTAS)[number], number> = {
+  "ESF-D-007": 156,
+  "ESF-D-008": 383,
+  "ESF-D-009": 498,
+  "ESF-D-010": 296,
+  "ESF-D-011": 346,
+};
+
+// Meses con datos reales de visitas en Supabase (visitas.fecha_hora_visita: 2025-01 a 2026-07).
+// La composición de puntos por ruta (rutas_puntos) hoy solo existe para julio 2026 —
+// los demás meses sirven para filtrar historial de visitas, no la lista de PDV de la ruta.
+function generarMesesDisponibles(): { valor: string; etiqueta: string }[] {
+  const nombres = [
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+  ];
+  const meses: { valor: string; etiqueta: string }[] = [];
+  for (let anio = 2025; anio <= 2026; anio++) {
+    const ultimoMes = anio === 2026 ? 7 : 12;
+    for (let mes = 1; mes <= ultimoMes; mes++) {
+      meses.push({ valor: `${anio}-${String(mes).padStart(2, "0")}`, etiqueta: `${nombres[mes - 1]} ${anio}` });
+    }
+  }
+  return meses.reverse(); // más reciente primero
+}
+
+export const MESES_DISPONIBLES = generarMesesDisponibles();
 
 export const kpisCoberturaEjemplo = {
   visitados: { valor: "1.204", subtexto: "71.8% de la base", tendencia: "+2.1%" },
