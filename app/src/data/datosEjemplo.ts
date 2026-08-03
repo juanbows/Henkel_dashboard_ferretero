@@ -50,29 +50,34 @@ export const MESES_DISPONIBLES = generarMesesDisponibles();
 // Estructura de almacenamiento real: tabla tramos_distancia en Supabase
 // (migración supabase/migrations/20260803123118_agrega_tramos_distancia.sql),
 // caché por par de puntos (cliente_origen_id, cliente_destino_id, perfil_viaje)
-// — ver docs/diseno-cache-distancias-tramos.md para el diseño completo.
-// Este tipo espeja esa tabla para los datos de ejemplo del frontend; los
-// nombres de parada son genéricos ("Parada N") porque el generador de ejemplo
-// no tiene identidad real de cliente por día — eso llega con los endpoints.
-export type TramoDistancia = {
-  origen: string;
-  destino: string;
-  distanciaMetros: number;
-  duracionSegundos: number;
+// — ver docs/diseno-cache-distancias-tramos.md para el diseño completo. Cada
+// "parada" de abajo re-ancla ese mismo dato de tramo (distancia/tiempo desde
+// la parada anterior) a la parada de llegada, para mostrarlo junto con su
+// historial — es una reorganización de presentación, no un cambio de modelo.
+// Nombres genéricos ("Parada N") porque el generador de ejemplo no tiene
+// identidad real de cliente por día — eso llega con los endpoints.
+export type ParadaDia = {
+  orden: number;
+  nombre: string;
+  distanciaDesdeAnteriorMetros: number | null; // null en la primera parada del día
+  duracionDesdeAnteriorSegundos: number | null;
+  ultimaVisita: string | null; // YYYY-MM-DD, null si es la primera vez que se programa
+  ventaUltimaVisita: number | null; // COP, null si esa visita anterior no generó pedido
 };
 
 // Detalle del rutero mes a mes por ESF — día a día: puntos programados, cuántos
-// generan venta identificada, la venta promedio por punto ese día, y los
-// tramos punto a punto de la secuencia de ese día. TODO DE EJEMPLO por ahora
-// (generado, no consultado): la versión real cruza rutas_puntos con ventas
-// por ruta+cliente+fecha (ya se probó y es viable) y los tramos vendrían de
-// tramos_distancia — queda pendiente de conectar, ver docs/.
+// generan venta identificada, la venta promedio por punto ese día, y el
+// detalle de cada parada (distancia desde la anterior + su historial). TODO
+// DE EJEMPLO por ahora (generado, no consultado, con datos al azar): la
+// versión real cruza rutas_puntos con ventas por ruta+cliente+fecha (ya se
+// probó y es viable) y las paradas vendrían de tramos_distancia + visitas —
+// queda pendiente de conectar, ver docs/.
 export type DiaRutero = {
   fecha: string; // YYYY-MM-DD
   puntosProgramados: number;
   puntosConVenta: number;
   ventaTotal: number; // COP
-  tramos: TramoDistancia[];
+  paradas: ParadaDia[];
 };
 
 function generarRuteroEjemplo(semilla: number): DiaRutero[] {
@@ -93,16 +98,39 @@ function generarRuteroEjemplo(semilla: number): DiaRutero[] {
     const ventaPromedioPunto = 60000 + azar() * 90000;
     const ventaTotal = Math.round(puntosConVenta * ventaPromedioPunto);
 
-    // Un tramo por cada par consecutivo de la secuencia del día (perfil DRIVING,
-    // ~18-20 km/h urbanos — mismo supuesto del diseño de tramos_distancia).
-    const tramos: TramoDistancia[] = [];
-    for (let i = 1; i < puntosProgramados; i++) {
-      const distanciaMetros = Math.round(120 + azar() * 1600);
-      const duracionSegundos = Math.round(distanciaMetros / 5.2);
-      tramos.push({ origen: `Parada ${i}`, destino: `Parada ${i + 1}`, distanciaMetros, duracionSegundos });
+    // Una parada por punto de la secuencia del día: distancia desde la
+    // anterior (perfil DRIVING, ~18-20 km/h urbanos, mismo supuesto del
+    // diseño de tramos_distancia) + cuándo fue su visita anterior y si esa
+    // vez generó venta.
+    const paradas: ParadaDia[] = [];
+    for (let i = 1; i <= puntosProgramados; i++) {
+      const conDistancia = i > 1;
+      const distanciaDesdeAnteriorMetros = conDistancia ? Math.round(120 + azar() * 1600) : null;
+      const duracionDesdeAnteriorSegundos = conDistancia ? Math.round(distanciaDesdeAnteriorMetros! / 5.2) : null;
+
+      const huboVisitaPrevia = azar() > 0.2; // 80% de los puntos ya tenían visita previa
+      let ultimaVisita: string | null = null;
+      let ventaUltimaVisita: number | null = null;
+      if (huboVisitaPrevia) {
+        const diasAtras = Math.round(3 + azar() * 42);
+        const fechaAnterior = new Date(fecha);
+        fechaAnterior.setDate(fechaAnterior.getDate() - diasAtras);
+        ultimaVisita = fechaAnterior.toISOString().slice(0, 10);
+        const huboVentaEsaVez = azar() > 0.25;
+        ventaUltimaVisita = huboVentaEsaVez ? Math.round(50000 + azar() * 120000) : null;
+      }
+
+      paradas.push({
+        orden: i,
+        nombre: `Parada ${i}`,
+        distanciaDesdeAnteriorMetros,
+        duracionDesdeAnteriorSegundos,
+        ultimaVisita,
+        ventaUltimaVisita,
+      });
     }
 
-    dias.push({ fecha: fecha.toISOString().slice(0, 10), puntosProgramados, puntosConVenta, ventaTotal, tramos });
+    dias.push({ fecha: fecha.toISOString().slice(0, 10), puntosProgramados, puntosConVenta, ventaTotal, paradas });
   }
   return dias;
 }
@@ -113,6 +141,44 @@ export const ruteroMensualEjemplo: Record<(typeof RUTAS)[number], DiaRutero[]> =
   "ESF-D-009": generarRuteroEjemplo(9),
   "ESF-D-010": generarRuteroEjemplo(10),
   "ESF-D-011": generarRuteroEjemplo(11),
+};
+
+// Comparador trimestral (últimos 3 meses) por ESF — promedio diario de puntos
+// visitados y venta, para ver la tendencia de la ruta. TODO DE EJEMPLO
+// (al azar): la versión real promediaría rutas_puntos + ventas por mes, una
+// vez existan varios meses de Ruteros cargados (hoy solo hay julio 2026).
+export type MesComparativo = {
+  mes: string; // YYYY-MM
+  etiqueta: string;
+  promedioPuntosDia: number;
+  promedioVentaDia: number;
+  ventaTotalMes: number;
+};
+
+function generarComparadorTrimestral(semilla: number): MesComparativo[] {
+  let s = semilla;
+  const azar = () => {
+    s = (s * 9301 + 49297) % 233280;
+    return s / 233280;
+  };
+  const diasHabilesPorMes = 24;
+  return [
+    { mes: "2026-05", etiqueta: "mayo 2026" },
+    { mes: "2026-06", etiqueta: "junio 2026" },
+    { mes: "2026-07", etiqueta: "julio 2026" },
+  ].map(({ mes, etiqueta }) => {
+    const promedioPuntosDia = Math.round(14 + azar() * 16);
+    const promedioVentaDia = Math.round(350000 + azar() * 650000);
+    return { mes, etiqueta, promedioPuntosDia, promedioVentaDia, ventaTotalMes: promedioVentaDia * diasHabilesPorMes };
+  });
+}
+
+export const comparadorTrimestralEjemplo: Record<(typeof RUTAS)[number], MesComparativo[]> = {
+  "ESF-D-007": generarComparadorTrimestral(207),
+  "ESF-D-008": generarComparadorTrimestral(208),
+  "ESF-D-009": generarComparadorTrimestral(209),
+  "ESF-D-010": generarComparadorTrimestral(210),
+  "ESF-D-011": generarComparadorTrimestral(211),
 };
 
 export const ventasResumenEjemplo = {

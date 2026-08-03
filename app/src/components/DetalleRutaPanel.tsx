@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
-import { X, ChevronRight, ChevronDown, Route } from "lucide-react";
-import { ruteroMensualEjemplo } from "../data/datosEjemplo";
+import { X, ChevronRight, ChevronDown, MapPin, TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { ruteroMensualEjemplo, comparadorTrimestralEjemplo } from "../data/datosEjemplo";
 
 const formatoCOP = (n: number) => `$${n.toLocaleString("es-CO")}`;
 
@@ -11,10 +11,16 @@ const formatoDuracion = (segundos: number) => {
   return min < 1 ? "<1 min" : `${min} min`;
 };
 
+const formatoFechaCorta = (iso: string) => {
+  const f = new Date(iso + "T00:00:00");
+  return f.toLocaleDateString("es-CO", { day: "numeric", month: "short" });
+};
+
 const nombresDia = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
 export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () => void }) {
   const dias = ruteroMensualEjemplo[esf as keyof typeof ruteroMensualEjemplo] ?? [];
+  const meses = comparadorTrimestralEjemplo[esf as keyof typeof comparadorTrimestralEjemplo] ?? [];
   const [diaExpandido, setDiaExpandido] = useState<string | null>(null);
 
   const totalProgramados = dias.reduce((acc, d) => acc + d.puntosProgramados, 0);
@@ -22,7 +28,7 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
   const totalVenta = dias.reduce((acc, d) => acc + d.ventaTotal, 0);
 
   return (
-    <div className="w-[26rem] bg-white border-l border-gray-200 shadow-lg shrink-0 flex flex-col z-10">
+    <div className="w-[38rem] bg-white border-l border-gray-200 shadow-lg shrink-0 flex flex-col z-10">
       <div className="p-4 border-b border-gray-100 flex items-start justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -53,7 +59,35 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
         </div>
       </div>
 
-      <p className="px-4 pt-3 text-[11px] text-gray-400">Clic en un día para ver la distancia entre cada parada.</p>
+      {/* Comparador trimestral */}
+      <div className="p-4 border-b border-gray-100">
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">
+          Comparador trimestral — promedio diario
+        </h4>
+        <div className="grid grid-cols-3 gap-2">
+          {meses.map((m, i) => {
+            const anterior = meses[i - 1];
+            const variacion = anterior ? ((m.promedioVentaDia - anterior.promedioVentaDia) / anterior.promedioVentaDia) * 100 : null;
+            const Icono = variacion === null || Math.abs(variacion) < 1 ? Minus : variacion > 0 ? TrendingUp : TrendingDown;
+            const colorVariacion = variacion === null || Math.abs(variacion) < 1 ? "text-gray-400" : variacion > 0 ? "text-brand-green" : "text-brand-red";
+            return (
+              <div key={m.mes} className="border border-gray-100 rounded-lg p-3">
+                <div className="text-[11px] text-gray-400 capitalize mb-1">{m.etiqueta}</div>
+                <div className="text-sm text-gray-800 mb-0.5">
+                  <span className="font-semibold">{m.promedioPuntosDia}</span> pts/día
+                </div>
+                <div className="text-sm text-gray-800 mb-1">{formatoCOP(m.promedioVentaDia)}/día</div>
+                <div className={`flex items-center gap-1 text-xs font-medium ${colorVariacion}`}>
+                  <Icono size={12} />
+                  {variacion !== null ? `${variacion > 0 ? "+" : ""}${variacion.toFixed(1)}%` : "sin dato previo"}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <p className="px-4 pt-3 text-[11px] text-gray-400">Clic en un día para ver el detalle de cada parada.</p>
 
       <div className="flex-1 overflow-y-auto">
         <table className="w-full text-xs">
@@ -92,17 +126,32 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
                     <tr>
                       <td colSpan={5} className="bg-gray-50/70 px-4 py-3">
                         <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2">
-                          <Route size={12} />
-                          Distancia entre paradas — {d.tramos.length} tramos
+                          <MapPin size={12} />
+                          Detalle de paradas — {d.paradas.length} puntos
                         </div>
-                        <ul className="flex flex-col gap-1 max-h-56 overflow-y-auto pr-1">
-                          {d.tramos.map((t, i) => (
-                            <li key={i} className="flex items-center justify-between text-xs text-gray-600 bg-white rounded px-2 py-1.5 border border-gray-100">
-                              <span>
-                                {t.origen} <span className="text-gray-300">→</span> {t.destino}
+                        <ul className="flex flex-col gap-1 max-h-72 overflow-y-auto pr-1">
+                          {d.paradas.map((p) => (
+                            <li key={p.orden} className="flex items-center justify-between gap-3 text-xs text-gray-600 bg-white rounded px-2.5 py-1.5 border border-gray-100">
+                              <span className="flex items-center gap-2 shrink-0">
+                                <span className="text-gray-400 font-mono w-5 text-right">{p.orden}</span>
+                                <span className="text-gray-800 font-medium">{p.nombre}</span>
                               </span>
-                              <span className="font-medium text-gray-800 whitespace-nowrap ml-2">
-                                {formatoDistancia(t.distanciaMetros)} · {formatoDuracion(t.duracionSegundos)}
+                              <span className="text-gray-400 whitespace-nowrap">
+                                {p.distanciaDesdeAnteriorMetros !== null
+                                  ? `${formatoDistancia(p.distanciaDesdeAnteriorMetros)} · ${formatoDuracion(p.duracionDesdeAnteriorSegundos!)}`
+                                  : "punto de partida"}
+                              </span>
+                              <span className="text-right whitespace-nowrap">
+                                {p.ultimaVisita ? (
+                                  <>
+                                    <span className="text-gray-500">últ. visita {formatoFechaCorta(p.ultimaVisita)}</span>{" "}
+                                    <span className={p.ventaUltimaVisita ? "text-gray-800 font-medium" : "text-gray-400 italic"}>
+                                      {p.ventaUltimaVisita ? formatoCOP(p.ventaUltimaVisita) : "sin venta"}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span className="text-gray-400 italic">sin visita previa</span>
+                                )}
                               </span>
                             </li>
                           ))}
@@ -118,8 +167,8 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
       </div>
 
       <div className="p-3 border-t border-gray-100 text-[11px] text-gray-400 leading-relaxed">
-        Cifras y tramos de ejemplo. La versión real toma los tramos de la tabla <code>tramos_distancia</code> en
-        Supabase (caché por par de puntos, ver docs/diseno-cache-distancias-tramos.md).
+        Cifras, comparador y detalle de paradas de ejemplo (generados al azar). La versión real toma las distancias
+        de <code>tramos_distancia</code> y el historial de <code>visitas</code>/<code>ventas</code> en Supabase.
       </div>
     </div>
   );
