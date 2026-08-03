@@ -80,13 +80,13 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
               const fecha = new Date(d.fecha + "T00:00:00");
               const promedio = d.puntosConVenta > 0 ? d.ventaTotal / d.puntosConVenta : 0;
               const expandido = diaExpandido === d.fecha;
-              const mesDelDia = d.fecha.slice(0, 7);
-              const diasMesesPasados = trimestre.filter((t) => t.mes !== mesDelDia && t.mes < mesDelDia);
-              const promedioMesesPasados = diasMesesPasados.length
-                ? diasMesesPasados.reduce((acc, t) => acc + t.ventaTotal, 0) / diasMesesPasados.length
+              const idxEnTrimestre = trimestre.findIndex((t) => t.fecha === d.fecha);
+              const ultimasVeces = idxEnTrimestre > 0 ? trimestre.slice(Math.max(0, idxEnTrimestre - 5), idxEnTrimestre) : [];
+              const promedioUltimasVeces = ultimasVeces.length
+                ? ultimasVeces.reduce((acc, t) => acc + t.ventaTotal, 0) / ultimasVeces.length
                 : 0;
               const variacionVsPromedio =
-                promedioMesesPasados > 0 ? ((d.ventaTotal - promedioMesesPasados) / promedioMesesPasados) * 100 : 0;
+                promedioUltimasVeces > 0 ? ((d.ventaTotal - promedioUltimasVeces) / promedioUltimasVeces) * 100 : 0;
 
               return (
                 <Fragment key={d.fecha}>
@@ -108,23 +108,38 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
                   {expandido && (
                     <tr>
                       <td colSpan={5} className="bg-gray-50/70 px-4 py-3">
-                        {/* Rendimiento de la ruta en el trimestre, comparado con meses pasados, con este día marcado */}
+                        {/* Rendimiento de la ruta vs. las últimas veces que se hizo, con este día marcado */}
                         <div className="flex items-center justify-between mb-2">
                           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
                             <LineChart size={12} />
-                            Rendimiento de {esf} vs. meses pasados
+                            Rendimiento de {esf} vs. últimas veces
                           </div>
-                          {promedioMesesPasados > 0 && (
+                          {promedioUltimasVeces > 0 && (
                             <div className={`flex items-center gap-1 text-[11px] font-medium ${variacionVsPromedio >= 0 ? "text-brand-green" : "text-brand-red"}`}>
                               {variacionVsPromedio >= 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
                               {variacionVsPromedio > 0 ? "+" : ""}
-                              {variacionVsPromedio.toFixed(0)}% vs. promedio de meses anteriores
+                              {variacionVsPromedio.toFixed(0)}% vs. promedio de las últimas {ultimasVeces.length} veces
                             </div>
                           )}
                         </div>
-                        <div className="bg-white rounded-lg border border-gray-100 p-2 mb-3">
+                        <div className="bg-white rounded-lg border border-gray-100 p-2 mb-2">
                           <GraficoRendimientoTrimestral dias={trimestre} diaDestacado={d.fecha} />
                         </div>
+
+                        {ultimasVeces.length > 0 && (
+                          <div className="flex gap-1.5 mb-3 overflow-x-auto pb-1">
+                            {ultimasVeces.map((u) => (
+                              <div key={u.fecha} className="shrink-0 bg-white border border-gray-100 rounded-md px-2 py-1.5 text-center min-w-[4.5rem]">
+                                <div className="text-[10px] text-gray-400">{formatoFechaCorta(u.fecha)}</div>
+                                <div className="text-[11px] font-medium text-gray-700">{formatoCOP(u.ventaTotal)}</div>
+                              </div>
+                            ))}
+                            <div className="shrink-0 bg-brand-aqua/5 border border-brand-aqua/20 rounded-md px-2 py-1.5 text-center min-w-[4.5rem]">
+                              <div className="text-[10px] text-brand-aqua font-medium">{formatoFechaCorta(d.fecha)} (hoy)</div>
+                              <div className="text-[11px] font-semibold text-gray-800">{formatoCOP(d.ventaTotal)}</div>
+                            </div>
+                          </div>
+                        )}
 
                         <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2">
                           <MapPin size={12} />
