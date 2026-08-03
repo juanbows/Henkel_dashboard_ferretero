@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { RUTAS } from "../data/datosEjemplo";
 
 // Henkel Brand Hub — henkel-brand-hub.com/brand-design/colors.html
 const HK_AQUA = "#005FBE";
@@ -23,7 +22,7 @@ type RutaDia = Record<string, { fecha: string; puntos: { cliente_id: number; ord
 
 const RUTA_VACIA: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
-export function MapView() {
+export function MapView({ rutaSeleccionada }: { rutaSeleccionada: string }) {
   const contenedorRef = useRef<HTMLDivElement>(null);
   const mapaRef = useRef<maplibregl.Map | null>(null);
   const puntosPorCliente = useRef<Map<number, [number, number]>>(new Map());
@@ -31,11 +30,7 @@ export function MapView() {
 
   const [mapaListo, setMapaListo] = useState(false);
   const [capasListas, setCapasListas] = useState(false);
-  const [totalPuntos, setTotalPuntos] = useState<number | null>(null);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
-  const [capaPuntos, setCapaPuntos] = useState(true);
-  const [capaRuta, setCapaRuta] = useState(true);
-  const [rutaSeleccionada, setRutaSeleccionada] = useState<string>("");
 
   // Inicializa el mapa una sola vez.
   useEffect(() => {
@@ -85,7 +80,6 @@ export function MapView() {
           const [lon, lat] = (f.geometry as GeoJSON.Point).coordinates;
           puntosPorCliente.current.set(props.cliente_id, [lon, lat]);
         }
-        setTotalPuntos(puntosGeojson.features.length);
 
         mapa.addSource("puntos-venta", {
           type: "geojson",
@@ -197,7 +191,7 @@ export function MapView() {
     };
   }, [mapaListo]);
 
-  // Redibuja la ruta seleccionada cuando cambia.
+  // Redibuja la ruta trazada cuando cambia el ESF filtrado (viene del panel izquierdo).
   useEffect(() => {
     const mapa = mapaRef.current;
     if (!mapa || !capasListas) return;
@@ -246,24 +240,14 @@ export function MapView() {
     }
   }, [rutaSeleccionada, capasListas]);
 
-  // Muestra/oculta capas según los checkboxes.
+  // El mapa reacciona a cambios de tamaño del contenedor (ej. al abrir el panel de detalle).
   useEffect(() => {
     const mapa = mapaRef.current;
-    if (!mapa || !capasListas) return;
-    const visibilidad = capaPuntos ? "visible" : "none";
-    for (const id of ["clusters", "clusters-conteo", "puntos-individuales"]) {
-      mapa.setLayoutProperty(id, "visibility", visibilidad);
-    }
-  }, [capaPuntos, capasListas]);
-
-  useEffect(() => {
-    const mapa = mapaRef.current;
-    if (!mapa || !capasListas) return;
-    const visibilidad = capaRuta ? "visible" : "none";
-    for (const id of ["ruta-linea", "ruta-puntos", "ruta-puntos-orden"]) {
-      mapa.setLayoutProperty(id, "visibility", visibilidad);
-    }
-  }, [capaRuta, capasListas]);
+    if (!mapa || !contenedorRef.current) return;
+    const observador = new ResizeObserver(() => mapa.resize());
+    observador.observe(contenedorRef.current);
+    return () => observador.disconnect();
+  }, []);
 
   return (
     <div className="flex-1 relative">
@@ -278,33 +262,6 @@ export function MapView() {
         </div>
       )}
 
-      {/* Panel de capas y rutas */}
-      <div className="absolute top-3 left-3 bg-white/95 backdrop-blur rounded-lg shadow-sm border border-gray-200 p-3 flex flex-col gap-2 text-sm w-56">
-        <div className="text-xs font-semibold uppercase tracking-wider text-gray-400">Capas</div>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={capaPuntos} onChange={(e) => setCapaPuntos(e.target.checked)} />
-          Puntos de venta {totalPuntos !== null && <span className="text-gray-400">({totalPuntos.toLocaleString("es-CO")})</span>}
-        </label>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={capaRuta} onChange={(e) => setCapaRuta(e.target.checked)} />
-          Ruta trazada
-        </label>
-
-        <div className="text-xs font-semibold uppercase tracking-wider text-gray-400 mt-2">Ruta a trazar</div>
-        <select
-          value={rutaSeleccionada}
-          onChange={(e) => setRutaSeleccionada(e.target.value)}
-          className="border border-gray-200 rounded-md p-1.5 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua"
-        >
-          <option value="">Ninguna</option>
-          {RUTAS.map((r) => (
-            <option key={r} value={r}>
-              {r}
-            </option>
-          ))}
-        </select>
-      </div>
-
       {/* Leyenda */}
       <div className="absolute bottom-3 right-3 bg-white/95 backdrop-blur rounded-lg shadow-sm border border-gray-200 p-3 flex flex-col gap-1.5 text-xs text-gray-600">
         <div className="flex items-center gap-2">
@@ -315,10 +272,12 @@ export function MapView() {
           <span className="w-2.5 h-2.5 rounded-full inline-block" style={{ background: HK_AQUA }} />
           Punto de venta
         </div>
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full inline-block" style={{ background: HK_RED }} />
-          Parada de la ruta trazada
-        </div>
+        {rutaSeleccionada && (
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full inline-block" style={{ background: HK_RED }} />
+            Parada de {rutaSeleccionada}
+          </div>
+        )}
       </div>
     </div>
   );

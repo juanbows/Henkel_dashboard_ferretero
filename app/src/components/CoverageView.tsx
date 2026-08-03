@@ -1,16 +1,8 @@
 import { useMemo, useState } from "react";
 import { AlertCircle, Store } from "lucide-react";
-import { KpiCard } from "./KpiCard";
 import { MapView } from "./MapView";
-import {
-  RUTAS,
-  REGIONES,
-  MESES_DISPONIBLES,
-  PDV_POR_ESF,
-  HECHOS_REALES,
-  kpisCoberturaEjemplo,
-  cumplimientoPorRutaEjemplo,
-} from "../data/datosEjemplo";
+import { DetalleRutaPanel } from "./DetalleRutaPanel";
+import { RUTAS, REGIONES, MESES_DISPONIBLES, PDV_POR_ESF, HECHOS_REALES } from "../data/datosEjemplo";
 
 const TODAS_LAS_RUTAS = "TODAS";
 
@@ -96,21 +88,6 @@ export function CoverageView() {
           </div>
         </div>
 
-        {/* KPIs */}
-        <div className="grid grid-cols-2 gap-4">
-          <KpiCard
-            etiqueta="Visitados (jul)"
-            valor={kpisCoberturaEjemplo.visitados.valor}
-            subtexto={kpisCoberturaEjemplo.visitados.subtexto}
-            tendencia={kpisCoberturaEjemplo.visitados.tendencia}
-          />
-          <KpiCard
-            etiqueta="Pendientes"
-            valor={kpisCoberturaEjemplo.pendientes.valor}
-            subtexto={kpisCoberturaEjemplo.pendientes.subtexto}
-          />
-        </div>
-
         {/* Puntos sin geocodificar — dato real */}
         <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 flex items-start gap-3">
           <AlertCircle className="text-brand-aqua shrink-0 mt-0.5" size={18} />
@@ -119,28 +96,11 @@ export function CoverageView() {
             <p className="text-xs text-gray-500 mt-1">Sin coordenada confirmada todavía. No se muestran en el mapa.</p>
           </div>
         </div>
-
-        {/* Cumplimiento por ruta */}
-        <div>
-          <h3 className="font-bold mb-3 brand-font">Cumplimiento por ruta</h3>
-          <div className="flex flex-col gap-2">
-            {cumplimientoPorRutaEjemplo.map((r) => (
-              <div key={r.ruta} className="flex items-center gap-3 text-sm">
-                <span className="w-20 font-medium text-gray-700">{r.ruta}</span>
-                <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full ${r.porcentaje > 80 ? "bg-brand-green" : r.porcentaje > 60 ? "bg-brand-orange" : "bg-brand-red"}`}
-                    style={{ width: `${r.porcentaje}%` }}
-                  />
-                </div>
-                <span className="text-xs text-gray-500 w-16 text-right">{r.detalle}</span>
-              </div>
-            ))}
-          </div>
-        </div>
       </div>
 
-      <MapView />
+      <MapView rutaSeleccionada={esf === TODAS_LAS_RUTAS ? "" : esf} />
+
+      {esf !== TODAS_LAS_RUTAS && <DetalleRutaPanel esf={esf} onCerrar={() => setEsf(TODAS_LAS_RUTAS)} />}
     </div>
   );
 }

@@ -47,18 +47,48 @@ function generarMesesDisponibles(): { valor: string; etiqueta: string }[] {
 
 export const MESES_DISPONIBLES = generarMesesDisponibles();
 
-export const kpisCoberturaEjemplo = {
-  visitados: { valor: "1.204", subtexto: "71.8% de la base", tendencia: "+2.1%" },
-  pendientes: { valor: "470", subtexto: "28.2% de la base" },
+// Detalle del rutero mes a mes por ESF — día a día: puntos programados, cuántos
+// generan venta identificada y la venta promedio por punto ese día. TODO DE
+// EJEMPLO por ahora (generado, no consultado): la versión real cruza
+// rutas_puntos con ventas por ruta+cliente+fecha, ya se probó la consulta y es
+// viable pero queda pendiente de conectar — ver docs/.
+export type DiaRutero = {
+  fecha: string; // YYYY-MM-DD
+  puntosProgramados: number;
+  puntosConVenta: number;
+  ventaTotal: number; // COP
 };
 
-export const cumplimientoPorRutaEjemplo = [
-  { ruta: "ESF-D-010", porcentaje: 92, detalle: "310 / 337" },
-  { ruta: "ESF-D-007", porcentaje: 85, detalle: "290 / 341" },
-  { ruta: "ESF-D-009", porcentaje: 76, detalle: "254 / 334" },
-  { ruta: "ESF-D-011", porcentaje: 61, detalle: "201 / 329" },
-  { ruta: "ESF-D-008", porcentaje: 44, detalle: "149 / 335" },
-];
+function generarRuteroEjemplo(semilla: number): DiaRutero[] {
+  const dias: DiaRutero[] = [];
+  let s = semilla;
+  const azar = () => {
+    s = (s * 9301 + 49297) % 233280;
+    return s / 233280;
+  };
+  for (let dia = 1; dia <= 31; dia++) {
+    const fecha = new Date(2026, 6, dia);
+    if (fecha.getMonth() !== 6) break; // julio tiene 31 días, guarda por si acaso
+    if (fecha.getDay() === 0) continue; // sin rutero los domingos, como en los datos reales
+
+    const puntosProgramados = Math.round(10 + azar() * 25);
+    const tasaConVenta = 0.25 + azar() * 0.4;
+    const puntosConVenta = Math.round(puntosProgramados * tasaConVenta);
+    const ventaPromedioPunto = 60000 + azar() * 90000;
+    const ventaTotal = Math.round(puntosConVenta * ventaPromedioPunto);
+
+    dias.push({ fecha: fecha.toISOString().slice(0, 10), puntosProgramados, puntosConVenta, ventaTotal });
+  }
+  return dias;
+}
+
+export const ruteroMensualEjemplo: Record<(typeof RUTAS)[number], DiaRutero[]> = {
+  "ESF-D-007": generarRuteroEjemplo(7),
+  "ESF-D-008": generarRuteroEjemplo(8),
+  "ESF-D-009": generarRuteroEjemplo(9),
+  "ESF-D-010": generarRuteroEjemplo(10),
+  "ESF-D-011": generarRuteroEjemplo(11),
+};
 
 export const ventasResumenEjemplo = {
   totalGestionadoMes: "$412.5M",
