@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import { AlertCircle, MapPinned, Store } from "lucide-react";
+import { AlertCircle, Store } from "lucide-react";
 import { KpiCard } from "./KpiCard";
+import { MapView } from "./MapView";
 import {
   RUTAS,
   REGIONES,
@@ -139,27 +140,7 @@ export function CoverageView() {
         </div>
       </div>
 
-      {/* Área del mapa — placeholder honesto, sin foto ni datos falsos */}
-      <div className="flex-1 relative bg-brand-warm-grey/40 flex items-center justify-center">
-        <div
-          className="absolute inset-0 opacity-[0.15]"
-          style={{
-            backgroundImage:
-              "linear-gradient(#3B3B3B 1px, transparent 1px), linear-gradient(90deg, #3B3B3B 1px, transparent 1px)",
-            backgroundSize: "32px 32px",
-          }}
-        />
-        <div className="relative bg-white/95 border border-gray-200 rounded-2xl shadow-sm px-8 py-6 text-center max-w-sm">
-          <div className="w-12 h-12 mx-auto mb-4 rounded-full bg-brand-aqua/10 flex items-center justify-center">
-            <MapPinned className="text-brand-aqua" size={22} />
-          </div>
-          <h3 className="brand-font font-bold text-lg mb-2">Mapa interactivo — próxima fase</h3>
-          <p className="text-sm text-gray-500 leading-relaxed">
-            Aquí se integra MapLibre GL JS con clustering, capas y las rutas trazadas sobre los puntos reales de
-            Supabase.
-          </p>
-        </div>
-      </div>
+      <MapView />
     </div>
   );
 }

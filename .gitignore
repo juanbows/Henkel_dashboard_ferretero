@@ -10,6 +10,10 @@ coordenadas/
 # supabase/etl/preparar_seed_centro.py, no se comitea
 supabase/seed/*.csv
 
+# Datos reales exportados para el mapa (nombre, direccion, coordenada real de
+# cliente) — se regeneran con app/scripts/exportar_mapa.py, no se comitean
+app/public/data/
+
 # Supabase local
 supabase/.temp/
 supabase/.branches/
