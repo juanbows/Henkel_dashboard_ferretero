@@ -47,16 +47,32 @@ function generarMesesDisponibles(): { valor: string; etiqueta: string }[] {
 
 export const MESES_DISPONIBLES = generarMesesDisponibles();
 
+// Estructura de almacenamiento real: tabla tramos_distancia en Supabase
+// (migración supabase/migrations/20260803123118_agrega_tramos_distancia.sql),
+// caché por par de puntos (cliente_origen_id, cliente_destino_id, perfil_viaje)
+// — ver docs/diseno-cache-distancias-tramos.md para el diseño completo.
+// Este tipo espeja esa tabla para los datos de ejemplo del frontend; los
+// nombres de parada son genéricos ("Parada N") porque el generador de ejemplo
+// no tiene identidad real de cliente por día — eso llega con los endpoints.
+export type TramoDistancia = {
+  origen: string;
+  destino: string;
+  distanciaMetros: number;
+  duracionSegundos: number;
+};
+
 // Detalle del rutero mes a mes por ESF — día a día: puntos programados, cuántos
-// generan venta identificada y la venta promedio por punto ese día. TODO DE
-// EJEMPLO por ahora (generado, no consultado): la versión real cruza
-// rutas_puntos con ventas por ruta+cliente+fecha, ya se probó la consulta y es
-// viable pero queda pendiente de conectar — ver docs/.
+// generan venta identificada, la venta promedio por punto ese día, y los
+// tramos punto a punto de la secuencia de ese día. TODO DE EJEMPLO por ahora
+// (generado, no consultado): la versión real cruza rutas_puntos con ventas
+// por ruta+cliente+fecha (ya se probó y es viable) y los tramos vendrían de
+// tramos_distancia — queda pendiente de conectar, ver docs/.
 export type DiaRutero = {
   fecha: string; // YYYY-MM-DD
   puntosProgramados: number;
   puntosConVenta: number;
   ventaTotal: number; // COP
+  tramos: TramoDistancia[];
 };
 
 function generarRuteroEjemplo(semilla: number): DiaRutero[] {
@@ -77,7 +93,16 @@ function generarRuteroEjemplo(semilla: number): DiaRutero[] {
     const ventaPromedioPunto = 60000 + azar() * 90000;
     const ventaTotal = Math.round(puntosConVenta * ventaPromedioPunto);
 
-    dias.push({ fecha: fecha.toISOString().slice(0, 10), puntosProgramados, puntosConVenta, ventaTotal });
+    // Un tramo por cada par consecutivo de la secuencia del día (perfil DRIVING,
+    // ~18-20 km/h urbanos — mismo supuesto del diseño de tramos_distancia).
+    const tramos: TramoDistancia[] = [];
+    for (let i = 1; i < puntosProgramados; i++) {
+      const distanciaMetros = Math.round(120 + azar() * 1600);
+      const duracionSegundos = Math.round(distanciaMetros / 5.2);
+      tramos.push({ origen: `Parada ${i}`, destino: `Parada ${i + 1}`, distanciaMetros, duracionSegundos });
+    }
+
+    dias.push({ fecha: fecha.toISOString().slice(0, 10), puntosProgramados, puntosConVenta, ventaTotal, tramos });
   }
   return dias;
 }
