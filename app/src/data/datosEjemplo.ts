@@ -143,42 +143,58 @@ export const ruteroMensualEjemplo: Record<(typeof RUTAS)[number], DiaRutero[]> =
   "ESF-D-011": generarRuteroEjemplo(11),
 };
 
-// Comparador trimestral (últimos 3 meses) por ESF — promedio diario de puntos
-// visitados y venta, para ver la tendencia de la ruta. TODO DE EJEMPLO
-// (al azar): la versión real promediaría rutas_puntos + ventas por mes, una
-// vez existan varios meses de Ruteros cargados (hoy solo hay julio 2026).
-export type MesComparativo = {
-  mes: string; // YYYY-MM
-  etiqueta: string;
-  promedioPuntosDia: number;
-  promedioVentaDia: number;
-  ventaTotalMes: number;
+// Rendimiento diario del trimestre (mayo-junio-julio 2026) por ESF — para ver
+// el día a día de la ruta a lo largo del trimestre, no solo un promedio por
+// mes. TODO DE EJEMPLO (al azar): la versión real necesita varios meses de
+// Ruteros cargados (hoy solo hay julio 2026) para poder promediar
+// rutas_puntos + ventas día por día en meses anteriores.
+export type DiaRendimiento = {
+  fecha: string; // YYYY-MM-DD
+  mes: string; // YYYY-MM, para marcar los límites de mes en el gráfico
+  puntosProgramados: number;
+  puntosConVenta: number;
+  ventaTotal: number; // COP
 };
 
-function generarComparadorTrimestral(semilla: number): MesComparativo[] {
+function generarRendimientoTrimestral(semilla: number): DiaRendimiento[] {
+  const dias: DiaRendimiento[] = [];
   let s = semilla;
   const azar = () => {
     s = (s * 9301 + 49297) % 233280;
     return s / 233280;
   };
-  const diasHabilesPorMes = 24;
-  return [
-    { mes: "2026-05", etiqueta: "mayo 2026" },
-    { mes: "2026-06", etiqueta: "junio 2026" },
-    { mes: "2026-07", etiqueta: "julio 2026" },
-  ].map(({ mes, etiqueta }) => {
-    const promedioPuntosDia = Math.round(14 + azar() * 16);
-    const promedioVentaDia = Math.round(350000 + azar() * 650000);
-    return { mes, etiqueta, promedioPuntosDia, promedioVentaDia, ventaTotalMes: promedioVentaDia * diasHabilesPorMes };
-  });
+  // Una tendencia base que sube y baja despacio (para que el trimestre se
+  // note distinto de puro ruido), más ruido día a día encima.
+  let tendencia = 500000 + azar() * 150000;
+  for (let mesIdx = 4; mesIdx <= 6; mesIdx++) {
+    const diasDelMes = new Date(2026, mesIdx + 1, 0).getDate();
+    for (let dia = 1; dia <= diasDelMes; dia++) {
+      const fecha = new Date(2026, mesIdx, dia);
+      if (fecha.getDay() === 0) continue; // sin rutero los domingos
+
+      tendencia = Math.max(250000, tendencia + (azar() - 0.5) * 60000);
+      const ventaTotal = Math.round(Math.max(0, tendencia + (azar() - 0.5) * 220000));
+      const puntosProgramados = Math.round(14 + azar() * 16);
+      const puntosConVenta = Math.round(puntosProgramados * (0.25 + azar() * 0.45));
+
+      dias.push({
+        fecha: fecha.toISOString().slice(0, 10),
+        mes: `2026-${String(mesIdx + 1).padStart(2, "0")}`,
+        puntosProgramados,
+        puntosConVenta,
+        ventaTotal,
+      });
+    }
+  }
+  return dias;
 }
 
-export const comparadorTrimestralEjemplo: Record<(typeof RUTAS)[number], MesComparativo[]> = {
-  "ESF-D-007": generarComparadorTrimestral(207),
-  "ESF-D-008": generarComparadorTrimestral(208),
-  "ESF-D-009": generarComparadorTrimestral(209),
-  "ESF-D-010": generarComparadorTrimestral(210),
-  "ESF-D-011": generarComparadorTrimestral(211),
+export const rendimientoTrimestralEjemplo: Record<(typeof RUTAS)[number], DiaRendimiento[]> = {
+  "ESF-D-007": generarRendimientoTrimestral(207),
+  "ESF-D-008": generarRendimientoTrimestral(208),
+  "ESF-D-009": generarRendimientoTrimestral(209),
+  "ESF-D-010": generarRendimientoTrimestral(210),
+  "ESF-D-011": generarRendimientoTrimestral(211),
 };
 
 export const ventasResumenEjemplo = {

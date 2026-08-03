@@ -1,6 +1,7 @@
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { X, ChevronRight, ChevronDown, MapPin, TrendingUp, TrendingDown, Minus } from "lucide-react";
-import { ruteroMensualEjemplo, comparadorTrimestralEjemplo } from "../data/datosEjemplo";
+import { ruteroMensualEjemplo, rendimientoTrimestralEjemplo } from "../data/datosEjemplo";
+import { GraficoRendimientoTrimestral } from "./GraficoRendimientoTrimestral";
 
 const formatoCOP = (n: number) => `$${n.toLocaleString("es-CO")}`;
 
@@ -20,8 +21,25 @@ const nombresDia = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
 export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () => void }) {
   const dias = ruteroMensualEjemplo[esf as keyof typeof ruteroMensualEjemplo] ?? [];
-  const meses = comparadorTrimestralEjemplo[esf as keyof typeof comparadorTrimestralEjemplo] ?? [];
+  const trimestre = rendimientoTrimestralEjemplo[esf as keyof typeof rendimientoTrimestralEjemplo] ?? [];
   const [diaExpandido, setDiaExpandido] = useState<string | null>(null);
+
+  const promediosPorMes = useMemo(() => {
+    const grupos = new Map<string, { suma: number; dias: number }>();
+    for (const d of trimestre) {
+      const g = grupos.get(d.mes) ?? { suma: 0, dias: 0 };
+      g.suma += d.ventaTotal;
+      g.dias += 1;
+      grupos.set(d.mes, g);
+    }
+    const porMes = [...grupos.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([mes, g]) => ({ mes, promedio: g.suma / g.dias }));
+    return porMes.map((m, i) => ({
+      ...m,
+      variacion: i > 0 ? ((m.promedio - porMes[i - 1].promedio) / porMes[i - 1].promedio) * 100 : null,
+    }));
+  }, [trimestre]);
 
   const totalProgramados = dias.reduce((acc, d) => acc + d.puntosProgramados, 0);
   const totalConVenta = dias.reduce((acc, d) => acc + d.puntosConVenta, 0);
@@ -59,27 +77,25 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
         </div>
       </div>
 
-      {/* Comparador trimestral */}
+      {/* Rendimiento diario del trimestre */}
       <div className="p-4 border-b border-gray-100">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">
-          Comparador trimestral — promedio diario
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">
+          Rendimiento del trimestre — venta diaria
         </h4>
-        <div className="grid grid-cols-3 gap-2">
-          {meses.map((m, i) => {
-            const anterior = meses[i - 1];
-            const variacion = anterior ? ((m.promedioVentaDia - anterior.promedioVentaDia) / anterior.promedioVentaDia) * 100 : null;
-            const Icono = variacion === null || Math.abs(variacion) < 1 ? Minus : variacion > 0 ? TrendingUp : TrendingDown;
-            const colorVariacion = variacion === null || Math.abs(variacion) < 1 ? "text-gray-400" : variacion > 0 ? "text-brand-green" : "text-brand-red";
+        <p className="text-[11px] text-gray-400 mb-2">Mayo a julio 2026, día por día. Pasa el cursor para ver el detalle.</p>
+
+        <GraficoRendimientoTrimestral dias={trimestre} />
+
+        <div className="flex gap-4 mt-2 pt-2 border-t border-gray-50">
+          {promediosPorMes.map((m) => {
+            const Icono = m.variacion === null || Math.abs(m.variacion) < 1 ? Minus : m.variacion > 0 ? TrendingUp : TrendingDown;
+            const color = m.variacion === null || Math.abs(m.variacion) < 1 ? "text-gray-400" : m.variacion > 0 ? "text-brand-green" : "text-brand-red";
             return (
-              <div key={m.mes} className="border border-gray-100 rounded-lg p-3">
-                <div className="text-[11px] text-gray-400 capitalize mb-1">{m.etiqueta}</div>
-                <div className="text-sm text-gray-800 mb-0.5">
-                  <span className="font-semibold">{m.promedioPuntosDia}</span> pts/día
-                </div>
-                <div className="text-sm text-gray-800 mb-1">{formatoCOP(m.promedioVentaDia)}/día</div>
-                <div className={`flex items-center gap-1 text-xs font-medium ${colorVariacion}`}>
-                  <Icono size={12} />
-                  {variacion !== null ? `${variacion > 0 ? "+" : ""}${variacion.toFixed(1)}%` : "sin dato previo"}
+              <div key={m.mes} className="flex-1 text-xs">
+                <div className="text-gray-400 capitalize">{new Date(m.mes + "-01T00:00:00").toLocaleDateString("es-CO", { month: "long" })}</div>
+                <div className="flex items-center gap-1 font-medium text-gray-700">
+                  {formatoCOP(Math.round(m.promedio))}/día
+                  <Icono size={11} className={color} />
                 </div>
               </div>
             );
