@@ -81,11 +81,12 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
               const promedio = d.puntosConVenta > 0 ? d.ventaTotal / d.puntosConVenta : 0;
               const expandido = diaExpandido === d.fecha;
               const mesDelDia = d.fecha.slice(0, 7);
-              const diasDelMes = trimestre.filter((t) => t.mes === mesDelDia);
-              const promedioMes = diasDelMes.length
-                ? diasDelMes.reduce((acc, t) => acc + t.ventaTotal, 0) / diasDelMes.length
+              const diasMesesPasados = trimestre.filter((t) => t.mes !== mesDelDia && t.mes < mesDelDia);
+              const promedioMesesPasados = diasMesesPasados.length
+                ? diasMesesPasados.reduce((acc, t) => acc + t.ventaTotal, 0) / diasMesesPasados.length
                 : 0;
-              const variacionVsPromedio = promedioMes > 0 ? ((d.ventaTotal - promedioMes) / promedioMes) * 100 : 0;
+              const variacionVsPromedio =
+                promedioMesesPasados > 0 ? ((d.ventaTotal - promedioMesesPasados) / promedioMesesPasados) * 100 : 0;
 
               return (
                 <Fragment key={d.fecha}>
@@ -107,23 +108,22 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
                   {expandido && (
                     <tr>
                       <td colSpan={5} className="bg-gray-50/70 px-4 py-3">
-                        {/* Rendimiento de la ruta ese mes, con este día marcado */}
+                        {/* Rendimiento de la ruta en el trimestre, comparado con meses pasados, con este día marcado */}
                         <div className="flex items-center justify-between mb-2">
                           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
                             <LineChart size={12} />
-                            Rendimiento de {esf} en{" "}
-                            {fecha.toLocaleDateString("es-CO", { month: "long", year: "numeric" })}
+                            Rendimiento de {esf} vs. meses pasados
                           </div>
-                          {promedioMes > 0 && (
+                          {promedioMesesPasados > 0 && (
                             <div className={`flex items-center gap-1 text-[11px] font-medium ${variacionVsPromedio >= 0 ? "text-brand-green" : "text-brand-red"}`}>
                               {variacionVsPromedio >= 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
                               {variacionVsPromedio > 0 ? "+" : ""}
-                              {variacionVsPromedio.toFixed(0)}% vs. promedio del mes
+                              {variacionVsPromedio.toFixed(0)}% vs. promedio de meses anteriores
                             </div>
                           )}
                         </div>
                         <div className="bg-white rounded-lg border border-gray-100 p-2 mb-3">
-                          <GraficoRendimientoTrimestral dias={diasDelMes} diaDestacado={d.fecha} />
+                          <GraficoRendimientoTrimestral dias={trimestre} diaDestacado={d.fecha} />
                         </div>
 
                         <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2">
