@@ -26,6 +26,7 @@ export function MapView({ rutaSeleccionada }: { rutaSeleccionada: string }) {
   const contenedorRef = useRef<HTMLDivElement>(null);
   const mapaRef = useRef<maplibregl.Map | null>(null);
   const puntosPorCliente = useRef<Map<number, [number, number]>>(new Map());
+  const puntosGeojsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const rutasDiaRef = useRef<RutaDia | null>(null);
 
   const [mapaListo, setMapaListo] = useState(false);
@@ -74,6 +75,7 @@ export function MapView({ rutaSeleccionada }: { rutaSeleccionada: string }) {
       .then(([puntosGeojson, rutasDia]: [GeoJSON.FeatureCollection, RutaDia]) => {
         if (cancelado) return;
         rutasDiaRef.current = rutasDia;
+        puntosGeojsonRef.current = puntosGeojson;
 
         for (const f of puntosGeojson.features) {
           const props = f.properties as PropiedadesPunto;
@@ -190,6 +192,24 @@ export function MapView({ rutaSeleccionada }: { rutaSeleccionada: string }) {
       cancelado = true;
     };
   }, [mapaListo]);
+
+  // Filtra que puntos de venta se muestran (y por lo tanto como agrupan) segun el ESF elegido.
+  useEffect(() => {
+    const mapa = mapaRef.current;
+    const geojson = puntosGeojsonRef.current;
+    if (!mapa || !capasListas || !geojson) return;
+    const puntosVentaSource = mapa.getSource("puntos-venta") as maplibregl.GeoJSONSource | undefined;
+    if (!puntosVentaSource) return;
+
+    if (!rutaSeleccionada) {
+      puntosVentaSource.setData(geojson);
+    } else {
+      puntosVentaSource.setData({
+        type: "FeatureCollection",
+        features: geojson.features.filter((f) => f.properties?.codigo_ruta === rutaSeleccionada),
+      });
+    }
+  }, [rutaSeleccionada, capasListas]);
 
   // Redibuja la ruta trazada cuando cambia el ESF filtrado (viene del panel izquierdo).
   useEffect(() => {

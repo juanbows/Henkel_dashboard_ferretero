@@ -30,7 +30,7 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
 
   return (
     <div className="w-[38rem] bg-white border-l border-gray-200 shadow-lg shrink-0 flex flex-col z-10">
-      <div className="p-4 border-b border-gray-100 flex items-start justify-between">
+      <div className="p-3 border-b border-gray-100 flex items-start justify-between">
         <div>
           <div className="flex items-center gap-2">
             <h3 className="brand-font font-bold text-lg">{esf}</h3>
@@ -45,28 +45,24 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
         </button>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 p-4 border-b border-gray-100">
-        <div className="bg-gray-50 rounded-lg p-2.5">
-          <div className="text-[10px] uppercase text-gray-400 font-semibold">Programados</div>
-          <div className="brand-font font-bold text-lg">{totalProgramados}</div>
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="grid grid-cols-3 gap-2 p-3 border-b border-gray-100">
+          <div className="bg-gray-50 rounded-lg p-2">
+            <div className="text-[10px] uppercase text-gray-400 font-semibold">Programados</div>
+            <div className="brand-font font-bold text-lg">{totalProgramados}</div>
+          </div>
+          <div className="bg-gray-50 rounded-lg p-2">
+            <div className="text-[10px] uppercase text-gray-400 font-semibold">Con venta</div>
+            <div className="brand-font font-bold text-lg">{totalConVenta}</div>
+          </div>
+          <div className="bg-gray-50 rounded-lg p-2">
+            <div className="text-[10px] uppercase text-gray-400 font-semibold">Venta del mes</div>
+            <div className="brand-font font-bold text-base">{formatoCOP(totalVenta)}</div>
+          </div>
         </div>
-        <div className="bg-gray-50 rounded-lg p-2.5">
-          <div className="text-[10px] uppercase text-gray-400 font-semibold">Con venta</div>
-          <div className="brand-font font-bold text-lg">{totalConVenta}</div>
-        </div>
-        <div className="bg-gray-50 rounded-lg p-2.5">
-          <div className="text-[10px] uppercase text-gray-400 font-semibold">Venta del mes</div>
-          <div className="brand-font font-bold text-base">{formatoCOP(totalVenta)}</div>
-        </div>
-      </div>
 
-      <p className="px-4 pt-3 text-[11px] text-gray-400">
-        Clic en un día para ver su rendimiento en el mes y el detalle de cada parada.
-      </p>
-
-      <div className="flex-1 overflow-y-auto">
         <table className="w-full text-xs">
-          <thead className="sticky top-0 bg-white border-b border-gray-100 text-gray-400 z-10">
+          <thead className="sticky top-0 bg-white border-b border-gray-100 text-gray-400 z-10 shadow-[0_1px_0_0_rgba(0,0,0,0.03)]">
             <tr>
               <th className="text-left font-semibold uppercase tracking-wider px-4 py-2">Día</th>
               <th className="text-right font-semibold uppercase tracking-wider px-2 py-2">Progr.</th>
@@ -145,33 +141,47 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
                           <MapPin size={12} />
                           Detalle de paradas — {d.paradas.length} puntos
                         </div>
-                        <ul className="flex flex-col gap-1 max-h-72 overflow-y-auto pr-1">
-                          {d.paradas.map((p) => (
-                            <li key={p.orden} className="flex items-center justify-between gap-3 text-xs text-gray-600 bg-white rounded px-2.5 py-1.5 border border-gray-100">
-                              <span className="flex items-center gap-2 shrink-0">
-                                <span className="text-gray-400 font-mono w-5 text-right">{p.orden}</span>
-                                <span className="text-gray-800 font-medium">{p.nombre}</span>
-                              </span>
-                              <span className="text-gray-400 whitespace-nowrap">
-                                {p.distanciaDesdeAnteriorMetros !== null
-                                  ? `${formatoDistancia(p.distanciaDesdeAnteriorMetros)} · ${formatoDuracion(p.duracionDesdeAnteriorSegundos!)}`
-                                  : "punto de partida"}
-                              </span>
-                              <span className="text-right whitespace-nowrap">
-                                {p.ultimaVisita ? (
-                                  <>
-                                    <span className="text-gray-500">últ. visita {formatoFechaCorta(p.ultimaVisita)}</span>{" "}
-                                    <span className={p.ventaUltimaVisita ? "text-gray-800 font-medium" : "text-gray-400 italic"}>
-                                      {p.ventaUltimaVisita ? formatoCOP(p.ventaUltimaVisita) : "sin venta"}
-                                    </span>
-                                  </>
-                                ) : (
-                                  <span className="text-gray-400 italic">sin visita previa</span>
-                                )}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
+                        <div className="max-h-72 overflow-y-auto rounded border border-gray-100">
+                          <table className="w-full text-xs border-collapse">
+                            <thead className="sticky top-0 bg-gray-50 text-gray-400">
+                              <tr>
+                                <th className="text-left font-semibold uppercase tracking-wider px-2.5 py-1.5">PDV</th>
+                                <th className="text-right font-semibold uppercase tracking-wider px-2 py-1.5">Distancia</th>
+                                <th className="text-right font-semibold uppercase tracking-wider px-2 py-1.5">Fecha últ. visita</th>
+                                <th className="text-right font-semibold uppercase tracking-wider px-2 py-1.5">Fecha últ. venta</th>
+                                <th className="text-right font-semibold uppercase tracking-wider px-2.5 py-1.5">Valor últ. venta</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-50">
+                              {d.paradas.map((p) => (
+                                <tr key={p.orden} className="bg-white text-gray-600">
+                                  <td className="px-2.5 py-1.5 whitespace-nowrap">
+                                    <span className="text-gray-400 font-mono w-5 inline-block text-right mr-1.5">{p.orden}</span>
+                                    <span className="text-gray-800 font-medium">{p.nombre}</span>
+                                  </td>
+                                  <td className="px-2 py-1.5 text-right text-gray-400 whitespace-nowrap">
+                                    {p.distanciaDesdeAnteriorMetros !== null
+                                      ? `${formatoDistancia(p.distanciaDesdeAnteriorMetros)} · ${formatoDuracion(p.duracionDesdeAnteriorSegundos!)}`
+                                      : "punto de partida"}
+                                  </td>
+                                  <td className="px-2 py-1.5 text-right text-gray-500 whitespace-nowrap">
+                                    {p.ultimaVisita ? formatoFechaCorta(p.ultimaVisita) : <span className="text-gray-400 italic">sin visita previa</span>}
+                                  </td>
+                                  <td className="px-2 py-1.5 text-right text-gray-500 whitespace-nowrap">
+                                    {p.ultimaVisita && p.ventaUltimaVisita ? formatoFechaCorta(p.ultimaVisita) : <span className="text-gray-400 italic">sin venta</span>}
+                                  </td>
+                                  <td className="px-2.5 py-1.5 text-right whitespace-nowrap">
+                                    {p.ventaUltimaVisita ? (
+                                      <span className="text-gray-800 font-medium">{formatoCOP(p.ventaUltimaVisita)}</span>
+                                    ) : (
+                                      <span className="text-gray-400">—</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
                       </td>
                     </tr>
                   )}
@@ -180,11 +190,6 @@ export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () 
             })}
           </tbody>
         </table>
-      </div>
-
-      <div className="p-3 border-t border-gray-100 text-[11px] text-gray-400 leading-relaxed">
-        Cifras, rendimiento y detalle de paradas de ejemplo (generados al azar). La versión real toma las distancias
-        de <code>tramos_distancia</code> y el historial de <code>visitas</code>/<code>ventas</code> en Supabase.
       </div>
     </div>
   );

@@ -19,7 +19,7 @@ export function CoverageView() {
   return (
     <div className="flex-1 flex relative">
       {/* Panel izquierdo */}
-      <div className="w-96 bg-white/90 backdrop-blur-md border-r border-gray-200 p-6 flex flex-col gap-6 z-10 shadow-lg shrink-0 overflow-y-auto">
+      <div className="w-80 bg-white/90 backdrop-blur-md border-r border-gray-200 p-6 flex flex-col gap-6 z-10 shadow-lg shrink-0 overflow-y-auto">
         <div>
           <h2 className="brand-font text-2xl font-bold mb-1 text-text-body">Cobertura Bogotá</h2>
           <p className="text-sm text-gray-500">
