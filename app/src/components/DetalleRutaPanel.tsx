@@ -19,10 +19,23 @@ const formatoFechaCorta = (iso: string) => {
 
 const nombresDia = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
-export function DetalleRutaPanel({ esf, onCerrar }: { esf: string; onCerrar: () => void }) {
+export function DetalleRutaPanel({
+  esf,
+  onCerrar,
+  onDiaSeleccionado,
+}: {
+  esf: string;
+  onCerrar: () => void;
+  onDiaSeleccionado: (fecha: string | null) => void;
+}) {
   const dias = ruteroMensualEjemplo[esf as keyof typeof ruteroMensualEjemplo] ?? [];
   const trimestre = rendimientoTrimestralEjemplo[esf as keyof typeof rendimientoTrimestralEjemplo] ?? [];
-  const [diaExpandido, setDiaExpandido] = useState<string | null>(null);
+  const [diaExpandido, setDiaExpandidoState] = useState<string | null>(null);
+
+  const setDiaExpandido = (fecha: string | null) => {
+    setDiaExpandidoState(fecha);
+    onDiaSeleccionado(fecha);
+  };
 
   const totalProgramados = dias.reduce((acc, d) => acc + d.puntosProgramados, 0);
   const totalConVenta = dias.reduce((acc, d) => acc + d.puntosConVenta, 0);

@@ -7,9 +7,16 @@ import { RUTAS, REGIONES, MESES_DISPONIBLES, PDV_POR_ESF, HECHOS_REALES } from "
 const TODAS_LAS_RUTAS = "TODAS";
 
 export function CoverageView() {
-  const [esf, setEsf] = useState<string>(TODAS_LAS_RUTAS);
+  const [esf, setEsfState] = useState<string>(TODAS_LAS_RUTAS);
   const [region, setRegion] = useState<string>(REGIONES[0]);
   const [mes, setMes] = useState<string>(MESES_DISPONIBLES[0].valor);
+  const [diaSeleccionado, setDiaSeleccionado] = useState<string | null>(null);
+
+  // cambiar de ruta (o cerrar el panel) olvida el dia que se tenia elegido
+  const setEsf = (nuevo: string) => {
+    setEsfState(nuevo);
+    setDiaSeleccionado(null);
+  };
 
   const pdvDelFiltro = useMemo(() => {
     if (esf === TODAS_LAS_RUTAS) return HECHOS_REALES.totalPuntosVenta;
@@ -98,9 +105,11 @@ export function CoverageView() {
         </div>
       </div>
 
-      <MapView rutaSeleccionada={esf === TODAS_LAS_RUTAS ? "" : esf} />
+      <MapView rutaSeleccionada={esf === TODAS_LAS_RUTAS ? "" : esf} diaSeleccionado={diaSeleccionado} />
 
-      {esf !== TODAS_LAS_RUTAS && <DetalleRutaPanel esf={esf} onCerrar={() => setEsf(TODAS_LAS_RUTAS)} />}
+      {esf !== TODAS_LAS_RUTAS && (
+        <DetalleRutaPanel esf={esf} onCerrar={() => setEsf(TODAS_LAS_RUTAS)} onDiaSeleccionado={setDiaSeleccionado} />
+      )}
     </div>
   );
 }

@@ -22,7 +22,18 @@ type RutaDia = Record<string, { fecha: string; puntos: { cliente_id: number; ord
 
 const RUTA_VACIA: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
-export function MapView({ rutaSeleccionada }: { rutaSeleccionada: string }) {
+const formatoFechaCorta = (iso: string) => {
+  const f = new Date(iso + "T00:00:00");
+  return f.toLocaleDateString("es-CO", { day: "numeric", month: "short" });
+};
+
+export function MapView({
+  rutaSeleccionada,
+  diaSeleccionado,
+}: {
+  rutaSeleccionada: string;
+  diaSeleccionado: string | null;
+}) {
   const contenedorRef = useRef<HTMLDivElement>(null);
   const mapaRef = useRef<maplibregl.Map | null>(null);
   const puntosPorCliente = useRef<Map<number, [number, number]>>(new Map());
@@ -32,6 +43,7 @@ export function MapView({ rutaSeleccionada }: { rutaSeleccionada: string }) {
   const [mapaListo, setMapaListo] = useState(false);
   const [capasListas, setCapasListas] = useState(false);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  const [diaSinDatosReales, setDiaSinDatosReales] = useState<{ fechaPedida: string; fechaReal: string } | null>(null);
 
   // Inicializa el mapa una sola vez.
   useEffect(() => {
@@ -223,8 +235,21 @@ export function MapView({ rutaSeleccionada }: { rutaSeleccionada: string }) {
     if (!rutaSeleccionada || !rutaDia) {
       lineaSource.setData(RUTA_VACIA);
       puntosSource.setData(RUTA_VACIA);
+      setDiaSinDatosReales(null);
       return;
     }
+
+    // Solo tenemos el trazado real de UN dia por ruta (el "mejor dia" exportado
+    // por exportar_mapa.py); el resto del rutero mensual en el panel es de
+    // ejemplo y no tiene cliente_id real para ubicar en el mapa. Si el dia
+    // elegido no es ese, se avisa en vez de inventar un trazado.
+    if (diaSeleccionado && diaSeleccionado !== rutaDia.fecha) {
+      lineaSource.setData(RUTA_VACIA);
+      puntosSource.setData(RUTA_VACIA);
+      setDiaSinDatosReales({ fechaPedida: diaSeleccionado, fechaReal: rutaDia.fecha });
+      return;
+    }
+    setDiaSinDatosReales(null);
 
     const ordenados = [...rutaDia.puntos].sort((a, b) => a.orden_visita - b.orden_visita);
     const coords = ordenados
@@ -258,7 +283,7 @@ export function MapView({ rutaSeleccionada }: { rutaSeleccionada: string }) {
       );
       mapa.fitBounds(bounds, { padding: 80, maxZoom: 15 });
     }
-  }, [rutaSeleccionada, capasListas]);
+  }, [rutaSeleccionada, diaSeleccionado, capasListas]);
 
   // El mapa reacciona a cambios de tamaño del contenedor (ej. al abrir el panel de detalle).
   useEffect(() => {
@@ -279,6 +304,14 @@ export function MapView({ rutaSeleccionada }: { rutaSeleccionada: string }) {
             <p className="font-semibold text-gray-700 mb-1">No se pudieron cargar los puntos</p>
             <p className="text-sm text-gray-500">{errorCarga}</p>
           </div>
+        </div>
+      )}
+
+      {diaSinDatosReales && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-white shadow-md border border-gray-200 rounded-lg px-4 py-2 text-xs text-gray-600 max-w-sm text-center">
+          Todavía no hay puntos reales para <strong>{formatoFechaCorta(diaSinDatosReales.fechaPedida)}</strong> — el
+          único día con recorrido real cargado para {rutaSeleccionada} es{" "}
+          <strong>{formatoFechaCorta(diaSinDatosReales.fechaReal)}</strong>.
         </div>
       )}
 
