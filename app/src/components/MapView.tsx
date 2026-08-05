@@ -21,11 +21,6 @@ type PropiedadesPunto = {
 
 const RUTA_VACIA: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
-const formatoFechaCorta = (iso: string) => {
-  const f = new Date(iso + "T00:00:00");
-  return f.toLocaleDateString("es-CO", { day: "numeric", month: "short" });
-};
-
 export function MapView({
   rutaSeleccionada,
   diaSeleccionado,
@@ -42,7 +37,7 @@ export function MapView({
   const [mapaListo, setMapaListo] = useState(false);
   const [capasListas, setCapasListas] = useState(false);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
-  const [diaSinDatosReales, setDiaSinDatosReales] = useState<{ fechaPedida: string; fechaReal: string } | null>(null);
+  const [errorRecorrido, setErrorRecorrido] = useState(false);
 
   // Inicializa el mapa una sola vez.
   useEffect(() => {
@@ -212,8 +207,11 @@ export function MapView({
     }
   }, [rutaSeleccionada, capasListas]);
 
-  // Redibuja la ruta trazada cuando cambia el ESF filtrado (viene del panel izquierdo).
-  // El recorrido real se pide al backend por ruta, bajo demanda, y se cachea en memoria.
+  // Redibuja la ruta trazada cuando cambia el ESF filtrado o el día elegido
+  // en el panel (DetalleRutaPanel). El recorrido real se pide al backend por
+  // ruta+fecha, bajo demanda, y se cachea en memoria por esa combinación —
+  // cada día del rutero mensual tiene datos reales propios (rutas_puntos),
+  // no solo "el mejor día".
   useEffect(() => {
     const mapa = mapaRef.current;
     if (!mapa || !capasListas) return;
@@ -224,7 +222,7 @@ export function MapView({
     if (!rutaSeleccionada) {
       lineaSource.setData(RUTA_VACIA);
       puntosSource.setData(RUTA_VACIA);
-      setDiaSinDatosReales(null);
+      setErrorRecorrido(false);
       return;
     }
 
@@ -236,21 +234,10 @@ export function MapView({
       if (!rutaDia) {
         lineaSource.setData(RUTA_VACIA);
         puntosSource.setData(RUTA_VACIA);
-        setDiaSinDatosReales(null);
+        setErrorRecorrido(true);
         return;
       }
-
-      // Solo tenemos el trazado real de UN dia por ruta (el "mejor dia", el
-      // de mas puntos); el resto del rutero mensual en el panel es de
-      // ejemplo y no tiene cliente_id real para ubicar en el mapa. Si el dia
-      // elegido no es ese, se avisa en vez de inventar un trazado.
-      if (diaSeleccionado && diaSeleccionado !== rutaDia.fecha) {
-        lineaSource.setData(RUTA_VACIA);
-        puntosSource.setData(RUTA_VACIA);
-        setDiaSinDatosReales({ fechaPedida: diaSeleccionado, fechaReal: rutaDia.fecha });
-        return;
-      }
-      setDiaSinDatosReales(null);
+      setErrorRecorrido(false);
 
       const ordenados = [...rutaDia.puntos].sort((a, b) => a.orden_visita - b.orden_visita);
       const coords = ordenados
@@ -286,20 +273,21 @@ export function MapView({
       }
     };
 
-    const cacheada = recorridoCacheRef.current.get(rutaSeleccionada);
+    const claveCache = `${rutaSeleccionada}|${diaSeleccionado ?? ""}`;
+    const cacheada = recorridoCacheRef.current.get(claveCache);
     if (cacheada !== undefined) {
       dibujar(cacheada);
       return;
     }
 
-    fetchRecorrido(rutaSeleccionada)
+    fetchRecorrido(rutaSeleccionada, diaSeleccionado ?? undefined)
       .then((r) => {
-        recorridoCacheRef.current.set(rutaSeleccionada, r);
+        recorridoCacheRef.current.set(claveCache, r);
         dibujar(r);
       })
       .catch(() => {
-        // 404 (ruta sin recorrido cargado) u otro error de red — no hay trazado, no se inventa.
-        recorridoCacheRef.current.set(rutaSeleccionada, null);
+        // 404 (dia sin recorrido cargado, ej. domingo) u otro error de red — no hay trazado, no se inventa.
+        recorridoCacheRef.current.set(claveCache, null);
         dibujar(null);
       });
 
@@ -330,11 +318,9 @@ export function MapView({
         </div>
       )}
 
-      {diaSinDatosReales && (
+      {errorRecorrido && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-white shadow-md border border-gray-200 rounded-lg px-4 py-2 text-xs text-gray-600 max-w-sm text-center">
-          Todavía no hay puntos reales para <strong>{formatoFechaCorta(diaSinDatosReales.fechaPedida)}</strong> — el
-          único día con recorrido real cargado para {rutaSeleccionada} es{" "}
-          <strong>{formatoFechaCorta(diaSinDatosReales.fechaReal)}</strong>.
+          No se pudo cargar el recorrido de {rutaSeleccionada} para este día.
         </div>
       )}
 
