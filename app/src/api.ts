@@ -9,6 +9,18 @@ export type Recorrido = {
   fecha: string;
   puntos: { cliente_id: number; orden_visita: number }[];
 };
+export type VentaPorRuta = {
+  codigo_ruta: string;
+  pdv_activos: number;
+  valor_total: number;
+  clientes_con_venta: number;
+};
+export type VentasResumen = {
+  mes: string;
+  totalMes: number;
+  tendenciaPct: number | null;
+  serieDiaria: { fecha: string; valor: number }[];
+};
 
 async function obtener<T>(ruta: string): Promise<T> {
   const r = await fetch(`${API_BASE}${ruta}`);
@@ -21,3 +33,7 @@ export const fetchResumen = () => obtener<Resumen>("/api/resumen");
 export const fetchPuntosVenta = () => obtener<GeoJSON.FeatureCollection>("/api/puntos-venta");
 export const fetchRecorrido = (codigoRuta: string) =>
   obtener<Recorrido>(`/api/rutas/${encodeURIComponent(codigoRuta)}/recorrido`);
+export const fetchVentasPorRuta = (mes: string) =>
+  obtener<VentaPorRuta[]>(`/api/ventas/por-ruta?mes=${encodeURIComponent(mes)}`);
+export const fetchVentasResumen = (mes: string) =>
+  obtener<VentasResumen>(`/api/ventas/resumen?mes=${encodeURIComponent(mes)}`);

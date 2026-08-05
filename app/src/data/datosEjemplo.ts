@@ -8,23 +8,11 @@ export const RUTAS = ["ESF-D-007", "ESF-D-008", "ESF-D-009", "ESF-D-010", "ESF-D
 
 export const REGIONES = ["CENTRO"] as const;
 
+// Único campo de HECHOS_REALES que sigue en uso — el resto (totales, rutas
+// activas, puntos sin geocodificar) ahora viene en vivo del backend
+// (CoverageView, vía app/src/api.ts), no de esta constante.
 export const HECHOS_REALES = {
-  totalPuntosVenta: 1676,
-  rutasActivas: 5,
-  puntosSinGeocodificar: 2,
   cuotaMensualDisponible: false,
-};
-
-// Puntos de venta por ESF (ruta) — consulta real contra Supabase el 2026-08-02:
-// count(distinct cliente_id) en rutas_puntos, agrupado por codigo_ruta.
-// La suma (1.679) difiere en 3 del total de clientes (1.676) porque unos pocos
-// puntos aparecen en más de una ruta a lo largo del histórico — no es un error.
-export const PDV_POR_ESF: Record<(typeof RUTAS)[number], number> = {
-  "ESF-D-007": 156,
-  "ESF-D-008": 383,
-  "ESF-D-009": 498,
-  "ESF-D-010": 296,
-  "ESF-D-011": 346,
 };
 
 // Meses con datos reales de visitas en Supabase (visitas.fecha_hora_visita: 2025-01 a 2026-07).
@@ -196,19 +184,6 @@ export const rendimientoTrimestralEjemplo: Record<(typeof RUTAS)[number], DiaRen
   "ESF-D-010": generarRendimientoTrimestral(210),
   "ESF-D-011": generarRendimientoTrimestral(211),
 };
-
-export const ventasResumenEjemplo = {
-  totalGestionadoMes: "$412.5M",
-  tendencia: "+8.4%",
-  periodo: "1 - 18 jul 2026",
-  serieDiaria: [30, 45, 25, 60, 50, 80, 40, 55, 70, 90, 85, 100],
-};
-
-export const ventasPorRutaEjemplo = RUTAS.map((ruta, i) => ({
-  ruta,
-  puntosActivos: 300 + i * 8,
-  ventasMillones: 80 - i * 12,
-}));
 
 export type Severidad = "alta" | "media" | "baja";
 

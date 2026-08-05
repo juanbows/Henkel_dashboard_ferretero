@@ -1,14 +1,50 @@
-import { TrendingUp, ChevronDown, MapPin, AlertCircle } from "lucide-react";
-import { HECHOS_REALES, ventasResumenEjemplo, ventasPorRutaEjemplo } from "../data/datosEjemplo";
+import { useEffect, useState } from "react";
+import { TrendingUp, TrendingDown, ChevronDown, MapPin, AlertCircle } from "lucide-react";
+import { HECHOS_REALES } from "../data/datosEjemplo";
+import { fetchVentasPorRuta, fetchVentasResumen, type VentaPorRuta, type VentasResumen } from "../api";
+
+// "Mes actual" del dashboard, igual al que muestra el chip del header (Header.tsx).
+// No es la fecha real de hoy: es el mes que este dashboard de ejemplo esta mostrando.
+const MES_ACTUAL = "2026-07";
+
+function formatoMillones(valor: number): string {
+  return `$${(valor / 1_000_000).toFixed(1)}M`;
+}
+
+function formatoPeriodo(serieDiaria: { fecha: string }[]): string {
+  if (serieDiaria.length === 0) return "";
+  const primero = new Date(serieDiaria[0].fecha + "T00:00:00");
+  const ultimo = new Date(serieDiaria[serieDiaria.length - 1].fecha + "T00:00:00");
+  const mesEtiqueta = ultimo.toLocaleDateString("es-CO", { month: "short", year: "numeric" });
+  return `${primero.getDate()} - ${ultimo.getDate()} ${mesEtiqueta}`;
+}
 
 export function SalesView() {
+  const [resumen, setResumen] = useState<VentasResumen | null>(null);
+  const [porRuta, setPorRuta] = useState<VentaPorRuta[]>([]);
+  const [errorApi, setErrorApi] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([fetchVentasResumen(MES_ACTUAL), fetchVentasPorRuta(MES_ACTUAL)])
+      .then(([r, pr]) => {
+        setResumen(r);
+        setPorRuta(pr);
+      })
+      .catch((err) => setErrorApi(err.message));
+  }, []);
+
+  const maxVentaRuta = Math.max(1, ...porRuta.map((r) => r.valor_total));
+  const maxSerieDiaria = Math.max(1, ...(resumen?.serieDiaria.map((d) => d.valor) ?? [1]));
+
   return (
     <div className="flex-1 p-10 overflow-y-auto bg-surface">
       <div className="max-w-6xl mx-auto space-y-10">
         <header className="flex justify-between items-end border-b border-gray-200 pb-6">
           <div>
             <h1 className="brand-font text-4xl font-bold mb-2 tracking-tight">Ventas por ruta</h1>
-            <p className="text-gray-500 text-lg">Venta gestionada, agregada sobre las 5 rutas activas de CENTRO.</p>
+            <p className="text-gray-500 text-lg">
+              Venta real, agregada sobre las {porRuta.length || "…"} rutas activas de CENTRO.
+            </p>
           </div>
           <div className="flex items-center gap-3">
             <span className="text-sm font-medium text-gray-400 uppercase tracking-wider">Moneda</span>
@@ -17,6 +53,12 @@ export function SalesView() {
             </div>
           </div>
         </header>
+
+        {errorApi && (
+          <div className="bg-brand-red/5 border border-brand-red/20 rounded-lg p-3 text-xs text-brand-red">
+            No se pudo conectar con el backend ({errorApi}). Corré <code>cd backend && uvicorn main:app --reload --port 8000</code>.
+          </div>
+        )}
 
         <div className="grid grid-cols-12 gap-8">
           <div className="col-span-12 lg:col-span-8 space-y-6">
@@ -27,22 +69,38 @@ export function SalesView() {
                 <div>
                   <h3 className="font-semibold text-gray-500 uppercase tracking-wider mb-2">Venta gestionada (mes actual)</h3>
                   <div className="flex items-baseline gap-3">
-                    <div className="brand-font text-5xl font-bold text-gray-900">{ventasResumenEjemplo.totalGestionadoMes}</div>
-                    <div className="text-brand-green font-medium flex items-center bg-brand-green/10 px-2 py-1 rounded-md text-sm">
-                      <TrendingUp size={14} className="mr-1" />
-                      {ventasResumenEjemplo.tendencia}
+                    <div className="brand-font text-5xl font-bold text-gray-900">
+                      {resumen ? formatoMillones(resumen.totalMes) : "…"}
                     </div>
+                    {resumen && resumen.tendenciaPct !== null && (
+                      <div
+                        className={`font-medium flex items-center px-2 py-1 rounded-md text-sm ${
+                          resumen.tendenciaPct >= 0 ? "text-brand-green bg-brand-green/10" : "text-brand-red bg-brand-red/10"
+                        }`}
+                      >
+                        {resumen.tendenciaPct >= 0 ? (
+                          <TrendingUp size={14} className="mr-1" />
+                        ) : (
+                          <TrendingDown size={14} className="mr-1" />
+                        )}
+                        {resumen.tendenciaPct >= 0 ? "+" : ""}
+                        {resumen.tendenciaPct}% vs. mes anterior
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div className="bg-gray-50 px-3 py-1.5 rounded-md text-xs font-semibold text-gray-500 border border-gray-100">
-                  {ventasResumenEjemplo.periodo}
+                  {resumen ? formatoPeriodo(resumen.serieDiaria) : ""}
                 </div>
               </div>
 
               <div className="h-56 flex items-end gap-3 mt-4 relative z-10">
-                {ventasResumenEjemplo.serieDiaria.map((h, i) => (
-                  <div key={i} className="flex-1 h-full flex flex-col justify-end">
-                    <div className="w-full bg-brand-sage rounded-t-sm opacity-80" style={{ height: `${h}%` }} />
+                {(resumen?.serieDiaria ?? []).map((d) => (
+                  <div key={d.fecha} className="flex-1 h-full flex flex-col justify-end" title={`${d.fecha}: ${formatoMillones(d.valor)}`}>
+                    <div
+                      className="w-full bg-brand-sage rounded-t-sm opacity-80"
+                      style={{ height: `${(Math.max(0, d.valor) / maxSerieDiaria) * 100}%` }}
+                    />
                   </div>
                 ))}
               </div>
@@ -66,11 +124,11 @@ export function SalesView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50">
-                  {ventasPorRutaEjemplo.map((r) => (
-                    <tr key={r.ruta} className="hover:bg-gray-50/80 transition-colors group">
-                      <td className="px-6 py-4 font-bold text-gray-800">{r.ruta}</td>
-                      <td className="px-6 py-4 text-gray-600">{r.puntosActivos}</td>
-                      <td className="px-6 py-4 font-semibold text-gray-900">${r.ventasMillones}</td>
+                  {porRuta.map((r) => (
+                    <tr key={r.codigo_ruta} className="hover:bg-gray-50/80 transition-colors group">
+                      <td className="px-6 py-4 font-bold text-gray-800">{r.codigo_ruta}</td>
+                      <td className="px-6 py-4 text-gray-600">{r.pdv_activos}</td>
+                      <td className="px-6 py-4 font-semibold text-gray-900">{formatoMillones(r.valor_total)}</td>
                       <td className="px-6 py-4">
                         <span className="bg-gray-100 text-gray-400 text-xs px-2 py-1 rounded font-medium italic">N/D</span>
                       </td>
@@ -78,7 +136,7 @@ export function SalesView() {
                         <div className="w-24 h-1.5 bg-gray-100 rounded-full overflow-hidden">
                           <div
                             className="h-full bg-brand-aqua opacity-60 group-hover:opacity-100 transition-opacity"
-                            style={{ width: `${(r.ventasMillones / 80) * 100}%` }}
+                            style={{ width: `${(Math.max(0, r.valor_total) / maxVentaRuta) * 100}%` }}
                           />
                         </div>
                       </td>

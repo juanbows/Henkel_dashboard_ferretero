@@ -138,3 +138,79 @@ def recorrido_de_ruta(codigo_ruta: str, fecha: str | None = Query(default=None, 
         "fecha": fecha,
         "puntos": [{"cliente_id": f["cliente_id"], "orden_visita": f["orden_visita"]} for f in filas],
     }
+
+
+def _sumar_meses(mes: str, delta: int) -> str:
+    """"2026-07" + 1 -> "2026-08". "2026-07" - 1 -> "2026-06"."""
+    anio, num_mes = (int(p) for p in mes.split("-"))
+    total = anio * 12 + (num_mes - 1) + delta
+    return f"{total // 12}-{total % 12 + 1:02d}"
+
+
+@app.get("/api/ventas/por-ruta")
+def ventas_por_ruta(mes: str = Query(description="YYYY-MM, ej. 2026-07")):
+    """Venta real agregada por ruta para ese mes (v_ventas_ruta_mes + ventas.ruta_id).
+
+    A diferencia del detalle dia a dia por parada, esto no depende del cruce
+    por NIT (ventas.ruta_id esta 100% poblado) — es venta real sin salvedades.
+    """
+    rutas = supabase.table("v_rutas_resumen").select("*").execute().data
+    ventas_mes = (
+        supabase.table("v_ventas_ruta_mes")
+        .select("codigo_ruta,valor_total,clientes_con_venta")
+        .eq("mes", f"{mes}-01")
+        .execute()
+        .data
+    )
+    ventas_por_codigo = {v["codigo_ruta"]: v for v in ventas_mes}
+
+    return [
+        {
+            "codigo_ruta": r["codigo_ruta"],
+            "pdv_activos": r["pdv_count"],
+            "valor_total": ventas_por_codigo.get(r["codigo_ruta"], {}).get("valor_total", 0) or 0,
+            "clientes_con_venta": ventas_por_codigo.get(r["codigo_ruta"], {}).get("clientes_con_venta", 0) or 0,
+        }
+        for r in rutas
+    ]
+
+
+@app.get("/api/ventas/resumen")
+def ventas_resumen(mes: str = Query(description="YYYY-MM, ej. 2026-07")):
+    """Total del mes, tendencia vs. el mes anterior y serie diaria (v_ventas_diarias)."""
+    diarias = (
+        supabase.table("v_ventas_diarias")
+        .select("fecha,valor_total")
+        .gte("fecha", f"{mes}-01")
+        .lt("fecha", f"{_sumar_meses(mes, 1)}-01")
+        .execute()
+        .data
+    )
+    # agrupar por fecha (v_ventas_diarias viene por ruta, hay que sumar las rutas)
+    por_fecha: dict[str, float] = {}
+    for fila in diarias:
+        por_fecha[fila["fecha"]] = por_fecha.get(fila["fecha"], 0) + (fila["valor_total"] or 0)
+
+    total_mes = sum(por_fecha.values())
+
+    mes_anterior = _sumar_meses(mes, -1)
+    total_mes_anterior_rows = (
+        supabase.table("v_ventas_ruta_mes")
+        .select("valor_total")
+        .eq("mes", f"{mes_anterior}-01")
+        .execute()
+        .data
+    )
+    total_mes_anterior = sum(r["valor_total"] or 0 for r in total_mes_anterior_rows)
+    tendencia_pct = (
+        round((total_mes - total_mes_anterior) / total_mes_anterior * 100, 1)
+        if total_mes_anterior
+        else None
+    )
+
+    return {
+        "mes": mes,
+        "totalMes": total_mes,
+        "tendenciaPct": tendencia_pct,
+        "serieDiaria": [{"fecha": f, "valor": v} for f, v in sorted(por_fecha.items())],
+    }
