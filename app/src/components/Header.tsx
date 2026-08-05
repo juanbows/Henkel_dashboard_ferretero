@@ -21,12 +21,9 @@ export function Header({
     <>
       <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-6 shrink-0 z-20 shadow-sm">
         <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-brand-red rounded flex items-center justify-center text-white font-bold brand-font">
-              H
-            </div>
-            <span className="brand-font font-bold text-lg text-text-body">Henkel</span>
-            <span className="text-gray-400 mx-2">|</span>
+          <div className="flex items-center gap-3">
+            <img src="/henkel-logo.png" alt="Henkel" className="h-6 w-auto" />
+            <span className="text-gray-300">|</span>
             <span className="font-semibold text-gray-700">Comercial CENTRO</span>
           </div>
           <nav className="flex gap-1 ml-4">
@@ -49,6 +46,10 @@ export function Header({
           </nav>
         </div>
         <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 pr-4 border-r border-gray-200">
+            <span className="text-[10px] uppercase tracking-wider text-gray-400">Ejecutado por</span>
+            <img src="/eficacia-logo.png" alt="Eficacia" className="h-4 w-auto opacity-80" />
+          </div>
           <div className="flex items-center gap-2 border border-gray-200 rounded-md px-3 py-1.5 bg-gray-50 text-sm">
             <Calendar size={16} className="text-gray-500" />
             <span>Jul 2026</span>
