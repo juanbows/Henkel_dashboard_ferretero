@@ -155,7 +155,7 @@ export function GraficoRendimientoTrimestral({
           <div className="text-gray-500 capitalize mb-1">{formatoFechaLarga(activo.fecha)}</div>
           <div className="font-semibold text-gray-900">
             {formatoCOPCompacto(activo.ventaTotal)}
-            {activo.ventaEsPromedio && <span className="text-gray-400 font-normal"> (prom.)</span>}
+            {activo.ventaEsPromedio && activo.ventaTotal > 0 && <span className="text-gray-400 font-normal"> (prom.)</span>}
           </div>
           <div className="text-gray-500">
             {activo.puntosConVenta} de {activo.puntosProgramados} puntos con venta

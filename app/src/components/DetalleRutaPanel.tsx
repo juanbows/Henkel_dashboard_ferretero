@@ -153,7 +153,7 @@ export function DetalleRutaPanel({
                       <td className="px-2 py-2 text-right text-gray-600">{d.puntosConVenta}</td>
                       <td className="px-2 py-2 text-right text-gray-900 font-medium">
                         {formatoCOP(d.ventaTotal)}
-                        {d.ventaEsPromedio && <EtiquetaPromedio />}
+                        {d.ventaEsPromedio && d.ventaTotal > 0 && <EtiquetaPromedio />}
                       </td>
                       <td className="px-4 py-2 text-right text-gray-600">
                         {d.puntosConVenta > 0 ? formatoCOP(Math.round(promedioPorPunto)) : "—"}
@@ -187,7 +187,7 @@ export function DetalleRutaPanel({
                                   <div className="text-[10px] text-gray-400">{formatoFechaCorta(u.fecha)}</div>
                                   <div className="text-[11px] font-medium text-gray-700">
                                     {formatoCOP(u.ventaTotal)}
-                                    {u.ventaEsPromedio && <EtiquetaPromedio />}
+                                    {u.ventaEsPromedio && u.ventaTotal > 0 && <EtiquetaPromedio />}
                                   </div>
                                 </div>
                               ))}

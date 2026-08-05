@@ -45,6 +45,26 @@ app.add_middleware(
 )
 
 
+def _fetch_todas_las_filas(fabrica_query, tamano_pagina: int = 1000) -> list:
+    """PostgREST (Supabase) limita cada respuesta a 1000 filas por default --
+    sin esto, un select() de una tabla con mas de 1000 filas se trunca en
+    silencio (paso real: /api/puntos-venta devolvia 1000 de ~2017 puntos,
+    cortando justo a los clientes con cliente_id mas alto -- los agregados en
+    la ampliacion de 6 meses -- y por eso el trazado de rutas con esos
+    clientes quedaba roto). fabrica_query es una funcion que arma un query
+    builder nuevo en cada pagina (no se puede reusar uno ya ejecutado).
+    """
+    filas: list = []
+    inicio = 0
+    while True:
+        resp = fabrica_query().range(inicio, inicio + tamano_pagina - 1).execute()
+        filas.extend(resp.data)
+        if len(resp.data) < tamano_pagina:
+            break
+        inicio += tamano_pagina
+    return filas
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
@@ -76,11 +96,16 @@ def resumen():
 
 @app.get("/api/puntos-venta")
 def puntos_venta(ruta: str | None = Query(default=None, description="Filtra por codigo_ruta, ej. ESF-D-007")):
-    """Puntos de venta reales con coordenada, como GeoJSON (v_puntos_venta)."""
-    query = supabase.table("v_puntos_venta").select("*")
-    if ruta:
-        query = query.eq("codigo_ruta", ruta)
-    filas = query.execute().data
+    """Puntos de venta reales con coordenada, como GeoJSON (v_puntos_venta).
+
+    Pagina con _fetch_todas_las_filas: son ~2017 filas sin filtro, por encima
+    del limite de 1000 de PostgREST.
+    """
+    def query():
+        q = supabase.table("v_puntos_venta").select("*")
+        return q.eq("codigo_ruta", ruta) if ruta else q
+
+    filas = _fetch_todas_las_filas(query)
 
     features = [
         {
