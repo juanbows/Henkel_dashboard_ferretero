@@ -62,8 +62,8 @@ export function Header({
       <div className="bg-brand-aqua/10 border-b border-brand-aqua/20 px-6 py-1.5 flex items-center gap-2 text-xs text-gray-600 shrink-0">
         <Info size={13} className="text-brand-aqua shrink-0" />
         <span>
-          Vista de maqueta — las cifras de cobertura, cumplimiento, ventas y alertas son de ejemplo. Los conteos de
-          rutas y puntos de venta sí son reales. Se conecta a datos en vivo de Supabase en la siguiente fase.
+          El mapa de cobertura (rutas, puntos de venta y recorridos) ya usa datos en vivo de Supabase. Ventas,
+          cumplimiento y alertas siguen siendo de ejemplo.
         </span>
       </div>
     </>
