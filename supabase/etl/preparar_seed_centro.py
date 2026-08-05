@@ -1,6 +1,8 @@
 """
 Prepara CSV de staging para las tablas base de Supabase, acotado al alcance
-vigente: division CENTRO, solo las 5 rutas activas de julio (ESF-D-007..011).
+vigente: division CENTRO, 6 rutas (ESF-D-007..011 + ESF-D-012 papelero),
+historico febrero-julio 2026 (enero: de vacaciones, sin rutero; agosto:
+ignorado por ahora, ver docs/hallazgos-visitas-sgi.md).
 
 No inserta nada en Supabase. Genera CSV en supabase/seed/ con llaves naturales
 (codigo_ruta, nit, nombre de vendedor, codigo_zona) en vez de IDs numericos,
@@ -20,7 +22,9 @@ import openpyxl
 
 BASE = "/home/juanbows/Dashboards Ferretero/Henkel_dashboard_ferretero"
 SEED_DIR = f"{BASE}/supabase/seed"
-CENTRO_RUTAS = ["ESF-D-007", "ESF-D-008", "ESF-D-009", "ESF-D-010", "ESF-D-011"]
+CENTRO_RUTAS = ["ESF-D-007", "ESF-D-008", "ESF-D-009", "ESF-D-010", "ESF-D-011", "ESF-D-012"]
+CENTRO_RUTAS_5 = CENTRO_RUTAS[:5]  # las 5 originales, sin el papelero -- para logica que asume 1 solo ASM
+MESES_RUTEROS = ["FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO"]  # ENERO: de vacaciones, sin rutero. AGOSTO: ignorado por ahora (instruccion del usuario 2026-08-04).
 
 MESES = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO",
          "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"]
@@ -35,6 +39,11 @@ LAT_MIN, LAT_MAX, LON_MIN, LON_MAX = -4.5, 13.5, -82.0, -66.0
 MANUAL_COORDS = {
     2362902: (6.22191603289979, -75.5631531631694),
     2363264: (4.59431968205175, -74.1731360188977),
+    # 2309404 (DERLY MAGALLY ECHEVERRY, NIT 397263454, ESF-D-009, Sibate) --
+    # unico PDV nuevo sin coordenada tras el cruce de rectificacion del
+    # historico Ruteros feb-jul 2026 (ver docs/hallazgos-visitas-sgi.md,
+    # 2026-08-04). Geocodificado a mano por el usuario.
+    2309404: (4.49332622097514, -74.26041797638653),
     2177386: (4.5721644, -74.1255150), 2184538: (4.6224189, -74.1726592),
     2185898: (4.4939108, -74.1040232), 2185902: (4.6382430, -74.1927460),
     2185981: (4.6946690, -74.1047560), 2188008: (4.7133306, -74.1410422),
@@ -84,43 +93,161 @@ def write_csv(name, rows, fieldnames):
 
 # ============================================================
 # 1. Ruteros/CENTRO: fuente de ID PUNTO VENTA, NIT, ZONA, y planificacion
+#
+# Dos formatos incompatibles conviven en feb-jul 2026 (ver
+# docs/hallazgos-visitas-sgi.md, "Ruteros ampliado -- 6 meses"):
+#   - SGI_LEGACY: 1 archivo por ruta, 1a hoja, columnas FECHA_EJECUCION /
+#     ORDEN_VISITA / SELL OUT. Es el formato que ya procesaba este script
+#     (julio) y que junio tambien usa.
+#   - AMPLIADO: columnas ID REGISTRO/CANAL/LATITUD/CONSECUTIVO. Cubre
+#     feb-mayo (5 rutas) y TODOS los meses del papelero (ESF-D-012), que
+#     nunca tuvo formato SGI_LEGACY. Trae su propia LATITUD/LONGITUD (no
+#     siempre plausible, ver fix mas abajo) y CANAL/SUB CANAL corrupto para
+#     un subconjunto de filas (bug de formula del Excel fuente) -- por eso
+#     NUNCA se lee canal/subcanal de aqui, se sigue fijando "FERRETERO" a mano.
 # ============================================================
-ruteros_rows = []  # una fila por (ruta, pdv) tal como aparece en el archivo fuente
-for path in sorted(glob.glob(f"{BASE}/Ruteros/CENTRO/*.xlsx")):
-    m = re.search(r"ESF (\d+)", path)
-    ruta = f"ESF-D-{m.group(1)}"
-    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    ws = wb.worksheets[0]  # nombre de hoja inconsistente entre archivos; siempre la 1a
-    rows = ws.iter_rows(values_only=True)
-    header = next(rows)
-    idx = {h: i for i, h in enumerate(header)}
-    for r in rows:
-        pid = r[idx.get("ID PUNTO VENTA")]
-        if pid is None:
+
+def clasificar_archivo_rutero(fname):
+    """(tipo, ruta_fija_o_None). Si ruta es None, se resuelve por hoja."""
+    up = fname.upper()
+    if "CHAPARRO" in up:
+        return ("AMPLIADO", "ESF-D-012")
+    if "ULTIMO" in up:
+        return ("AMPLIADO", None)
+    if "ALEXIS GAONA" in up:
+        return ("AMPLIADO", "ESF-D-008")
+    m = re.search(r"ESF[ -]?(\d{3})", up) or re.search(r"RUTERO[ -]?(\d{3})[ -]?(JUNIO|JULIO)", up)
+    if m:
+        return ("SGI_LEGACY", f"ESF-D-{m.group(1)}")
+    return ("DESCONOCIDO", None)
+
+
+def ruta_desde_nombre_hoja(sheet_name):
+    """Para archivos AMPLIADO combinados: la hoja termina en el numero de
+    ruta (3 digitos), a veces con espacios colgando. Si no hay match (ej.
+    'FELIPE CASTAÑO ESPECIALISTA APL'), se ignora esa hoja."""
+    m = re.search(r"(\d{3})\s*$", sheet_name.strip())
+    return f"ESF-D-{m.group(1)}" if m else None
+
+
+def buscar(idx, *candidatos):
+    for c in candidatos:
+        if c in idx:
+            return idx[c]
+    return None
+
+
+ruteros_rows = []  # una fila por (ruta, pdv, fecha) tal como aparece en el archivo fuente
+sheets_ignoradas = []
+
+for mes in MESES_RUTEROS:
+    dir_mes = f"{BASE}/Ruteros/CENTRO/{mes}"
+    for path in sorted(glob.glob(f"{dir_mes}/*.xlsx")):
+        fname = path.rsplit("/", 1)[-1]
+        tipo, ruta_fija = clasificar_archivo_rutero(fname)
+        if tipo == "DESCONOCIDO":
+            print(f"  AVISO: archivo sin clasificar, se ignora: {mes}/{fname}")
             continue
-        ruteros_rows.append({
-            "ruta": ruta,
-            "id_punto_venta": int(pid),
-            "nit": norm_nit(r[idx["NIT"]]),
-            "nombre": r[idx.get("PUNTO VENTA")],
-            "cod_zona": r[idx["COD ZONA"]] if "COD ZONA" in idx else None,
-            "zona": r[idx["ZONA"]] if "ZONA" in idx else None,
-            "fecha_ejecucion": r[idx["FECHA_EJECUCION"]] if "FECHA_EJECUCION" in idx
-                else r[idx["Fecha ejecucion"]] if "Fecha ejecucion" in idx
-                else r[idx["Fecha_ejecucion"]] if "Fecha_ejecucion" in idx else None,
-            "orden": r[idx["ORDEN_VISITA"]] if "ORDEN_VISITA" in idx
-                else r[idx["ORDEN_RUTA"]] if "ORDEN_RUTA" in idx
-                else r[idx["Consecutivo"]] if "Consecutivo" in idx
-                else r[idx["Orden"]] if "Orden" in idx else None,
-            "sell_out_ref": r[idx["SELL OUT"]] if "SELL OUT" in idx else None,
-        })
+
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        hojas = wb.worksheets if tipo == "AMPLIADO" and ruta_fija is None else [wb.worksheets[0]]
+
+        for ws in hojas:
+            if ruta_fija is not None:
+                ruta = ruta_fija
+            else:
+                ruta = ruta_desde_nombre_hoja(ws.title)
+                if ruta is None:
+                    sheets_ignoradas.append(f"{mes}/{fname} :: {ws.title}")
+                    continue
+            if ruta not in CENTRO_RUTAS:
+                continue
+
+            rows = ws.iter_rows(values_only=True)
+            header = next(rows)
+            idx = {h: i for i, h in enumerate(header) if h}
+            icol = buscar(idx, "ID PUNTO VENTA")
+            if icol is None:
+                continue
+
+            if tipo == "SGI_LEGACY":
+                fcol = buscar(idx, "FECHA_EJECUCION", "Fecha ejecucion", "Fecha_ejecucion")
+                ocol = buscar(idx, "ORDEN_VISITA", "ORDEN_RUTA", "Consecutivo", "Orden")
+                scol = buscar(idx, "SELL OUT")
+                latcol = loncol = None
+            else:  # AMPLIADO
+                fcol = buscar(idx, "FECHA DE EJECUCION", "FECHA DE EJECUCIÓN")
+                ocol = buscar(idx, "CONSECUTIVO")
+                scol = buscar(idx, "PROMEDIO $ SELL OUT")
+                latcol = buscar(idx, "LATITUD")
+                loncol = buscar(idx, "LONGITUD")
+            nitcol = buscar(idx, "NIT")
+            nombrecol = buscar(idx, "PUNTO VENTA")
+            zonacol = buscar(idx, "ZONA", "ZONA UBICACIÓN", "ZONA UBICACION")
+            codzonacol = buscar(idx, "COD ZONA")
+
+            for r in rows:
+                pid = r[icol] if icol < len(r) else None
+                if pid is None:
+                    continue
+                own_lat = own_lon = None
+                if latcol is not None and loncol is not None and latcol < len(r) and loncol < len(r):
+                    lat_raw, lon_raw = r[latcol], r[loncol]
+                    if lat_raw is not None and lon_raw is not None:
+                        try:
+                            lat_f, lon_f = float(lat_raw), float(lon_raw)
+                            if LAT_MIN <= lat_f <= LAT_MAX and LON_MIN <= lon_f <= LON_MAX:
+                                own_lat, own_lon = lat_f, lon_f
+                        except (TypeError, ValueError):
+                            pass
+                ruteros_rows.append({
+                    "ruta": ruta,
+                    "id_punto_venta": int(pid),
+                    "nit": norm_nit(r[nitcol]) if nitcol is not None and nitcol < len(r) else None,
+                    "nombre": r[nombrecol] if nombrecol is not None and nombrecol < len(r) else None,
+                    "cod_zona": r[codzonacol] if codzonacol is not None and codzonacol < len(r) else None,
+                    "zona": r[zonacol] if zonacol is not None and zonacol < len(r) else None,
+                    "fecha_ejecucion": r[fcol] if fcol is not None and fcol < len(r) else None,
+                    "orden": r[ocol] if ocol is not None and ocol < len(r) else None,
+                    "sell_out_ref": r[scol] if scol is not None and scol < len(r) else None,
+                    "own_lat": own_lat,
+                    "own_lon": own_lon,
+                })
+        wb.close()
+
+if sheets_ignoradas:
+    print(f"  Hojas AMPLIADO sin ruta reconocible en el nombre, ignoradas ({len(sheets_ignoradas)}): {sheets_ignoradas}")
+
+# El papelero (ESF-D-012) no tiene columna de orden de visita explicita (su
+# esquema de archivo no trae CONSECUTIVO, a diferencia del resto del formato
+# AMPLIADO -- ver docs/hallazgos-visitas-sgi.md). Se deriva del orden de
+# aparicion en el archivo fuente, agrupado por (ruta, fecha) -- mismo
+# criterio de desempate que ya se usa mas abajo para choques de CONSECUTIVO.
+orden_sintetico = defaultdict(int)
+sin_orden_original = 0
+for r in ruteros_rows:
+    if r["orden"] is None and r["fecha_ejecucion"] is not None:
+        sin_orden_original += 1
+        clave = (r["ruta"], r["fecha_ejecucion"])
+        orden_sintetico[clave] += 1
+        r["orden"] = orden_sintetico[clave]
+        r["orden_sintetico"] = True
+if sin_orden_original:
+    print(f"  {sin_orden_original} filas sin orden explicito en la fuente (papelero) -- orden derivado de posicion en el archivo")
 
 # un PDV puede repetirse varias veces en el archivo (una fila por fecha planificada);
-# nos quedamos con la ultima aparicion para los atributos "de cliente" (nit, zona, nombre)
+# nos quedamos con la ultima aparicion para los atributos "de cliente" (nit, zona,
+# nombre, coordenada propia) -- como se recorre feb->jul en orden, "ultima" es
+# tambien "mas reciente".
 pdv_atributos = {}
 for r in ruteros_rows:
-    pdv_atributos[r["id_punto_venta"]] = r  # ultima gana
-print(f"Ruteros/CENTRO: {len(ruteros_rows)} filas planificacion, {len(pdv_atributos)} PDV distintos")
+    prev = pdv_atributos.get(r["id_punto_venta"])
+    if prev is not None and r.get("own_lat") is None and prev.get("own_lat") is not None:
+        # no perder una coordenada propia plausible de una aparicion anterior
+        # solo porque una aparicion mas reciente no trae LATITUD/LONGITUD.
+        r = {**r, "own_lat": prev["own_lat"], "own_lon": prev["own_lon"]}
+    pdv_atributos[r["id_punto_venta"]] = r
+print(f"Ruteros/CENTRO (feb-jul, sin agosto): {len(ruteros_rows)} filas planificacion, {len(pdv_atributos)} PDV distintos")
 
 # ============================================================
 # 2. regionales, canales
@@ -167,6 +294,9 @@ NOMBRE_CANONICO = {
     "TATIANA SALGADO": "JESSICA TATIANA SALGADO LINARES",
     "SANDRA PATRICIA SAAVEDRA": "SANDRA PATRICIA SAAVEDRA GUTIERREZ",
     "SEBASTIAN TOBARIA": "SEBASTIAN CAMILO TOBARIA ROJAS",
+    # typo de captura en sell-out ("DAINIELA"), no un nombre distinto -- el
+    # nombre correcto es el que usa ella misma en sus Ruteros (ESF-D-012).
+    "LEIDY DAINIELA CHAPARRO CARABALLO": "LEIDY DANIELA CHAPARRO CARABALLO",
 }
 
 asesores_sgi = {}
@@ -202,17 +332,23 @@ ws = wb.worksheets[0]
 rows = ws.iter_rows(values_only=True)
 header = next(rows)
 idx = {h: i for i, h in enumerate(header)}
-merc_sellout = set()
 asm_sellout = set()
+asm_5_originales = set()  # ASM de las 5 rutas ferreteras originales, sin el papelero
+merc_a_asm = defaultdict(Counter)  # mercaimpulsador -> Counter de ASM vistos junto a el
 for r in rows:
-    if r[idx["CODIGO DE RUTA"]] not in CENTRO_RUTAS:
+    ruta = r[idx["CODIGO DE RUTA"]]
+    if ruta not in CENTRO_RUTAS:
         continue
     merc = r[idx["MERCAIMPULSADOR"]]
     asm = r[idx["ASM"]]
-    if merc and merc != "VACANTE":
-        merc_sellout.add(NOMBRE_CANONICO.get(merc, merc))
+    merc_canon = NOMBRE_CANONICO.get(merc, merc) if merc else None
     if asm:
         asm_sellout.add(asm)
+        if ruta in CENTRO_RUTAS_5:
+            asm_5_originales.add(asm)
+        if merc_canon and merc_canon != "VACANTE":
+            merc_a_asm[merc_canon][asm] += 1
+merc_sellout = set(merc_a_asm.keys())
 
 vendedores = {}  # (nombre, rol) -> dict; funde solo cuando nombre Y rol coinciden EXACTO
 def add_vendedor(nombre, rol, supervisor_nombre, fuente, activo="true"):
@@ -226,23 +362,34 @@ def add_vendedor(nombre, rol, supervisor_nombre, fuente, activo="true"):
     else:
         vendedores[key] = {"nombre": nombre, "rol": rol, "supervisor_nombre": supervisor_nombre, "activo": activo, "_fuente": fuente}
 
-# Jerarquia confirmada por el usuario (2026-07-31):
-#   MERCAIMPULSADOR -> ASM (ANGELA CASTRO, vigente en esa zona) -> COORDINADOR
-#   (GERSON RAUL RAMIREZ CARRILLO, coordina toda la zona en general).
+# Jerarquia confirmada por el usuario (2026-07-31) para las 5 rutas ferreteras
+# originales: MERCAIMPULSADOR -> ASM (ANGELA CASTRO, vigente en esa zona) ->
+# COORDINADOR (GERSON RAUL RAMIREZ CARRILLO, coordina toda la zona en general).
 # El SUPERVISOR de SGI es Gerson (coordinador), no el ASM directo de los
 # mercaimpulsadores -- ese es Angela. Requiere el rol 'COORDINADOR', agregado
 # en la migracion 20260731190000_agrega_rol_coordinador.sql.
+#
+# Al sumar ESF-D-012 (papelero, rectificacion 2026-08-04) aparece un SEGUNDO
+# ASM real en sell-out, CAMILO CORTES, que NO es Angela -- confirmado en los
+# datos (310 filas de sell-out ESF-D-012, ASM = 'CAMILO CORTÉS' en el 100%).
+# No hay ninguna fuente que diga a que COORDINADOR reporta Camilo (no aparece
+# en el historico SGI, que es de donde sale la jerarquia de Gerson), asi que
+# NO se le asigna Gerson por analogia -- se deja supervisor_nombre en blanco
+# a proposito en vez de fabricar el dato. Pendiente de confirmar con negocio.
 COORDINADOR_NOMBRE = next(iter(supervisores_sgi))  # "GERSON RAUL RAMIREZ CARRILLO"
-ASM_NOMBRE = next(iter(asm_sellout))  # "ANGELA CASTRO" -- unico valor en el alcance
+ASM_NOMBRE = next(iter(asm_5_originales))  # "ANGELA CASTRO" -- unico valor entre las 5 rutas originales
 
 for nombre, sup in asesores_sgi.items():
     add_vendedor(nombre, "MERCAIMPULSADOR", ASM_NOMBRE, "SGI_visitas")
 for nombre in supervisores_sgi:
     add_vendedor(nombre, "COORDINADOR", None, "SGI_visitas (confirmado 2026-07-31: coordinador general, no ASM directo)")
 for nombre in merc_sellout:
-    add_vendedor(nombre, "MERCAIMPULSADOR", ASM_NOMBRE if nombre not in asm_sellout else None, "sell_out")
+    asm_de_este = merc_a_asm[nombre].most_common(1)[0][0] if merc_a_asm[nombre] else None
+    add_vendedor(nombre, "MERCAIMPULSADOR", asm_de_este if nombre not in asm_sellout else None, "sell_out")
 for nombre in asm_sellout:
-    add_vendedor(nombre, "ASM", COORDINADOR_NOMBRE, "sell_out", activo="true")
+    supervisor = COORDINADOR_NOMBRE if nombre in asm_5_originales else None
+    fuente_nota = "sell_out" if nombre in asm_5_originales else "sell_out (supervisor desconocido -- no aparece en SGI historico, no se asume Gerson)"
+    add_vendedor(nombre, "ASM", supervisor, fuente_nota, activo="true")
 
 vendedores_rows = list(vendedores.values())
 write_csv("vendedores", vendedores_rows, ["nombre", "rol", "supervisor_nombre", "activo", "_fuente"])
@@ -250,10 +397,21 @@ write_csv("vendedores", vendedores_rows, ["nombre", "rol", "supervisor_nombre", 
 # ============================================================
 # 6. asignaciones_ruta — un solo tramo continuo por (asesor, ruta) observado
 #    en el historico SGI. No se intenta detectar rotaciones/huecos.
+#    ESF-D-012 (papelero) no tiene historico SGI -- su rango sale de las
+#    fechas de ejecucion reales de sus propios archivos Ruteros (feb-jul).
 # ============================================================
 asign_rows = []
 for (asesor, ruta), d in asesor_ruta_fechas.items():
     asign_rows.append({"codigo_ruta": ruta, "vendedor_nombre": asesor, "fecha_desde": d["desde"], "fecha_hasta": d["hasta"]})
+
+fechas_012 = [r["fecha_ejecucion"] for r in ruteros_rows if r["ruta"] == "ESF-D-012" and hasattr(r["fecha_ejecucion"], "strftime")]
+if fechas_012:
+    asign_rows.append({
+        "codigo_ruta": "ESF-D-012",
+        "vendedor_nombre": "LEIDY DANIELA CHAPARRO CARABALLO",
+        "fecha_desde": min(fechas_012).strftime("%Y-%m-%d"),
+        "fecha_hasta": max(fechas_012).strftime("%Y-%m-%d"),
+    })
 write_csv("asignaciones_ruta", asign_rows, ["codigo_ruta", "vendedor_nombre", "fecha_desde", "fecha_hasta"])
 
 # ============================================================
@@ -273,19 +431,30 @@ for r in rowsm:
 
 clientes_rows = []
 sin_coordenada = []
+fuente_coordenada = Counter()
 for pid, ruteros_attr in pdv_atributos.items():
     m = coords_master.get(pid)
     lat, lon = None, None
+    # Prioridad (rectificacion 2026-08-04, ver docs/hallazgos-visitas-sgi.md):
+    # 1) excepcion geocodificada a mano, 2) coordenada propia del archivo
+    # AMPLIADO (ya filtrada a un rango plausible al leerla), 3) cruce contra
+    # el maestro nacional coordenadas/PDV ADHESIVOS.xlsx.
     if pid in MANUAL_COORDS:
         lat, lon = MANUAL_COORDS[pid]
+        fuente_coordenada["manual"] += 1
+    elif ruteros_attr.get("own_lat") is not None:
+        lat, lon = ruteros_attr["own_lat"], ruteros_attr["own_lon"]
+        fuente_coordenada["propia_ampliado"] += 1
     elif m is not None:
         lat_raw, lon_raw = m.get("LATITUD"), m.get("LONGITUD")
         lat_c, lon_c = fix_scale(lat_raw, LAT_BOUND), fix_scale(lon_raw, LON_BOUND)
         if lat_c is not None and lon_c is not None:
             if LAT_MIN <= lat_c <= LAT_MAX and LON_MIN <= lon_c <= LON_MAX:
                 lat, lon = lat_c, lon_c
+                fuente_coordenada["maestro_adhesivos"] += 1
             elif LAT_MIN <= lat_c <= LAT_MAX and lon_c > 0 and LON_MIN <= -lon_c <= LON_MAX:
                 lat, lon = lat_c, -lon_c
+                fuente_coordenada["maestro_adhesivos_signo_corregido"] += 1
     if lat is None:
         sin_coordenada.append(pid)
 
@@ -308,6 +477,7 @@ write_csv("clientes", clientes_rows, [
     "id_punto_sgi", "nit", "razon_social", "direccion", "barrio", "zona_nombre",
     "canal_nombre", "tiene_rut", "latitud", "longitud", "origen", "estado",
 ])
+print(f"  fuente de coordenada: {dict(fuente_coordenada)}")
 print(f"  (de esos, {len(sin_coordenada)} sin coordenada todavia: {sin_coordenada})")
 
 print("\nOK fase 2 (vendedores, asignaciones, clientes).")
@@ -619,8 +789,13 @@ for r in sellout_full_rows:
 
     fecha_real = r[idx["FECHA REAL PEDIDO"]]
     fecha_aproximada = False
-    if fecha_real:
-        fecha_pedido = fecha_real.strftime("%Y-%m-%d") if hasattr(fecha_real, "strftime") else str(fecha_real)[:10]
+    if fecha_real and hasattr(fecha_real, "strftime"):
+        fecha_pedido = fecha_real.strftime("%Y-%m-%d")
+    elif fecha_real and isinstance(fecha_real, str) and re.match(r"^\d{1,2}/\d{1,2}/\d{4}$", fecha_real.strip()):
+        # 79 filas de ESF-D-012 traen la fecha como texto DD/MM/AAAA (formato
+        # es-CO) en vez de fecha de Excel -- se parsea en vez de aproximar al mes.
+        d, m, a = fecha_real.strip().split("/")
+        fecha_pedido = f"{a}-{int(m):02d}-{int(d):02d}"
     else:
         anio, mes = r[idx["AÑO"]], r[idx["MES"]]
         mes_num = MES_NUM.get(mes, 1)

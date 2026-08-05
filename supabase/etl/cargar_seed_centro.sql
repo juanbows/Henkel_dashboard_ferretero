@@ -1,10 +1,9 @@
--- Carga los CSV de supabase/seed/ (alcance CENTRO, 5 rutas de julio 2026) a
--- las tablas reales de Supabase, resolviendo las llaves naturales de los CSV
--- (codigo_ruta, nit, nombre de vendedor, cod_producto, etc.) contra los IDs
--- que Postgres genera al insertar.
+-- Carga los CSV de supabase/seed/ (alcance CENTRO, 6 rutas, historico
+-- feb-jul 2026) a las tablas reales de Supabase, resolviendo las llaves
+-- naturales de los CSV (codigo_ruta, nit, nombre de vendedor, cod_producto,
+-- etc.) contra los IDs que Postgres genera al insertar.
 --
--- Requiere que las migraciones de supabase/migrations/ ya esten aplicadas
--- (20260730104821_esquema_inicial.sql y 20260731190000_agrega_rol_coordinador.sql).
+-- Requiere que las migraciones de supabase/migrations/ ya esten aplicadas.
 -- No corre por si sola.
 --
 -- Uso: NO se llama directo con psql -f (los \copy no interpolan variables
@@ -17,20 +16,19 @@
 -- en Docker, \copy igual funciona porque es un comando del CLIENTE (lee el
 -- archivo local y lo manda por la conexion), no del servidor.
 --
--- Seguridad: aborta si cualquier tabla destino ya tiene filas, para no
--- duplicar datos en una segunda corrida por error. Si de verdad quieres
--- recargar, trunca las tablas vos mismo primero (ver seccion al final).
+-- IDEMPOTENTE (2026-08-04): cada insert se salta las filas cuya llave
+-- natural ya existe en la tabla destino (ON CONFLICT donde hay constraint
+-- unico real; anti-join NOT EXISTS donde no lo hay -- varias tablas de este
+-- esquema no tienen unique en la llave natural, ver comentarios abajo). Es
+-- seguro correr este script sobre una base vacia O sobre una que ya tiene
+-- una carga anterior (ej. los 1.676 clientes de julio) -- en ambos casos
+-- termina con exactamente el contenido del CSV, sin duplicar nada. Probado
+-- corriendolo dos veces seguidas sobre la misma base (ver
+-- supabase/seed/README.md, "Ampliacion a historico...").
 
 \set ON_ERROR_STOP on
 
 begin;
-
-do $$
-begin
-  if (select count(*) from clientes) > 0 or (select count(*) from ventas) > 0 then
-    raise exception 'clientes o ventas ya tienen filas -- este loader es para una carga inicial. Trunca las tablas del alcance CENTRO primero si de verdad quieres recargar (ver el final de este archivo).';
-  end if;
-end $$;
 
 -- ============================================================
 -- Staging: una tabla temporal en texto plano por CSV
@@ -83,28 +81,39 @@ create temporary table stg_ventas (
 \copy stg_ventas from '__SEED_DIR__/ventas.csv' csv header
 
 -- ============================================================
--- 1. regionales, canales, zonas, rutas
+-- 1. regionales, canales, rutas -- unique real en nombre/codigo_ruta
 -- ============================================================
 insert into regionales (nombre)
-select distinct nombre from stg_regionales;
+select distinct nombre from stg_regionales
+on conflict (nombre) do nothing;
 
 insert into canales (nombre)
-select distinct nombre from stg_canales;
+select distinct nombre from stg_canales
+on conflict (nombre) do nothing;
 
+insert into rutas (codigo_ruta, activa)
+select codigo_ruta, activa::boolean from stg_rutas
+on conflict (codigo_ruta) do nothing;
+
+-- zonas: codigo_zona es unique pero NULO en el formato AMPLIADO (feb-mayo +
+-- papelero) -- un unique nullable NO evita duplicar filas con codigo_zona
+-- NULL y el mismo nombre (Postgres no considera NULL = NULL). Se deduplica
+-- por nombre explicitamente en vez de confiar en el constraint.
 insert into zonas (codigo_zona, nombre, regional_id, ciudad)
 select nullif(s.codigo_zona, ''), s.nombre, r.regional_id, nullif(s.ciudad, '')
 from stg_zonas s
-join regionales r on r.nombre = s.regional_nombre;
-
-insert into rutas (codigo_ruta, activa)
-select codigo_ruta, activa::boolean from stg_rutas;
+join regionales r on r.nombre = s.regional_nombre
+where not exists (select 1 from zonas z where z.nombre = s.nombre);
 
 -- ============================================================
--- 2. vendedores (dos pasadas: primero sin supervisor, luego se resuelve
---    el autorreferencial por nombre+rol)
+-- 2. vendedores (nombre, rol) -- sin unique constraint en el esquema, se
+--    deduplica a mano. Segunda pasada resuelve supervisor_id autorreferencial
+--    (se re-aplica sin problema sobre vendedores ya existentes: mismo valor).
 -- ============================================================
 insert into vendedores (nombre, rol, activo)
-select nombre, rol, activo::boolean from stg_vendedores;
+select s.nombre, s.rol, s.activo::boolean
+from stg_vendedores s
+where not exists (select 1 from vendedores v where v.nombre = s.nombre and v.rol = s.rol);
 
 update vendedores v
 set supervisor_id = sup.vendedor_id
@@ -114,7 +123,8 @@ where v.nombre = s.nombre and v.rol = s.rol
   and s.supervisor_nombre is not null and s.supervisor_nombre <> '';
 
 -- ============================================================
--- 3. clientes
+-- 3. clientes -- id_punto_sgi NO es unique en el esquema (colision conocida
+--    en otras fuentes), se deduplica a mano contra la tabla real.
 -- ============================================================
 insert into clientes (id_punto_sgi, nit, razon_social, direccion, barrio, zona_id, canal_id, tiene_rut, coordenadas, origen, estado)
 select
@@ -134,63 +144,89 @@ select
   s.estado
 from stg_clientes s
 left join zonas z on z.nombre = s.zona_nombre
-left join canales c on c.nombre = s.canal_nombre;
+left join canales c on c.nombre = s.canal_nombre
+where not exists (select 1 from clientes cl where cl.id_punto_sgi = s.id_punto_sgi);
 
 -- ============================================================
--- 4. asignaciones_ruta
+-- 4. asignaciones_ruta -- sin unique constraint, se deduplica por
+--    (ruta, vendedor) contra la tabla real via las llaves naturales.
 -- ============================================================
 insert into asignaciones_ruta (ruta_id, vendedor_id, fecha_desde, fecha_hasta)
 select r.ruta_id, v.vendedor_id, s.fecha_desde::date, nullif(s.fecha_hasta, '')::date
 from stg_asignaciones_ruta s
 join rutas r on r.codigo_ruta = s.codigo_ruta
-join vendedores v on v.nombre = s.vendedor_nombre;
+join vendedores v on v.nombre = s.vendedor_nombre
+where not exists (
+  select 1 from asignaciones_ruta a
+  where a.ruta_id = r.ruta_id and a.vendedor_id = v.vendedor_id
+);
 
 -- ============================================================
--- 5. rutas_puntos
+-- 5. rutas_puntos -- SI tiene unique real (ruta_id, fecha_ejecucion,
+--    orden_visita): ON CONFLICT directo.
 -- ============================================================
 insert into rutas_puntos (ruta_id, cliente_id, fecha_ejecucion, orden_visita, sell_out_referencia, origen, duplicado_sospechoso)
 select r.ruta_id, cl.cliente_id, s.fecha_ejecucion::date, s.orden_visita::smallint,
        nullif(s.sell_out_referencia, '')::numeric, s.origen, s.duplicado_sospechoso::boolean
 from stg_rutas_puntos s
 join rutas r on r.codigo_ruta = s.codigo_ruta
-join clientes cl on cl.id_punto_sgi = s.id_punto_sgi;
+join clientes cl on cl.id_punto_sgi = s.id_punto_sgi
+on conflict (ruta_id, fecha_ejecucion, orden_visita) do nothing;
 
 -- ============================================================
--- 6. marcas, categorias, subcategorias, productos
+-- 6. marcas, categorias, subcategorias, productos -- unique real en nombre/
+--    cod_producto.
 -- ============================================================
-insert into marcas (nombre) select distinct nombre from stg_marcas;
-insert into categorias (nombre) select distinct nombre from stg_categorias;
+insert into marcas (nombre) select distinct nombre from stg_marcas on conflict (nombre) do nothing;
+insert into categorias (nombre) select distinct nombre from stg_categorias on conflict (nombre) do nothing;
 
 insert into subcategorias (categoria_id, nombre)
 select c.categoria_id, s.nombre
 from stg_subcategorias s
-join categorias c on c.nombre = s.categoria_nombre;
+join categorias c on c.nombre = s.categoria_nombre
+on conflict (nombre) do nothing;
 
 insert into productos (cod_producto, descripcion, marca_id, subcategoria_id, sbu, activo)
 select s.cod_producto, s.descripcion, m.marca_id, sc.subcategoria_id, nullif(s.sbu, ''), s.activo::boolean
 from stg_productos s
 left join marcas m on m.nombre = s.marca_nombre
-left join subcategorias sc on sc.nombre = s.subcategoria_nombre;
+left join subcategorias sc on sc.nombre = s.subcategoria_nombre
+on conflict (cod_producto) do nothing;
 
 -- ============================================================
--- 7. visitas (ruta_punto_id y coordenadas quedan NULL -- ver README del seed)
+-- 7. visitas (ruta_punto_id y coordenadas quedan NULL -- ver README del
+--    seed). Sin unique constraint -- se deduplica por (cliente, vendedor,
+--    fecha_hora_visita exacta), la combinacion mas cercana a una llave
+--    natural real que tiene esta fuente.
 -- ============================================================
 insert into visitas (cliente_id, vendedor_id, fecha_hora_visita, resultado, pedido_generado, observacion)
 select
   cl.cliente_id,
   v.vendedor_id,
-  to_timestamp(s.fecha_hora_visita, 'YYYY-MM-DD HH24:MI:SS') at time zone 'America/Bogota',
+  ts.valor,
   s.resultado,
   s.pedido_generado::boolean,
   nullif(s.observacion, '')
 from stg_visitas s
 join clientes cl on cl.id_punto_sgi = s.id_punto_sgi
-join vendedores v on v.nombre = s.vendedor_nombre;
+join vendedores v on v.nombre = s.vendedor_nombre
+cross join lateral (
+  select to_timestamp(s.fecha_hora_visita, 'YYYY-MM-DD HH24:MI:SS') at time zone 'America/Bogota' as valor
+) ts
+where not exists (
+  select 1 from visitas vi
+  where vi.cliente_id = cl.cliente_id and vi.vendedor_id = v.vendedor_id
+    and vi.fecha_hora_visita = ts.valor
+);
 
 -- ============================================================
 -- 8. ventas (cliente_id y vendedor_id nulos cuando no cruzan -- el esquema
 --    ya lo permite. producto_id es NOT NULL, join interno; el seed ya
---    garantiza que todo cod_producto en ventas existe en productos)
+--    garantiza que todo cod_producto en ventas existe en productos). Sin
+--    unique constraint -- no hay llave natural real de "una venta" en la
+--    fuente; se deduplica por la combinacion mas especifica disponible
+--    (ruta, producto, nit, fecha, cantidad, valor) para no perder ventas
+--    genuinamente distintas que coincidan en menos campos.
 -- ============================================================
 insert into ventas (cliente_id, producto_id, vendedor_id, ruta_id, canal_venta, fecha_pedido, cantidad_vendida, precio_unitario_sugerido, valor_venta_general, extraruta, fuente)
 select
@@ -209,49 +245,109 @@ from stg_ventas s
 join productos p on p.cod_producto = s.cod_producto
 join rutas r on r.codigo_ruta = s.codigo_ruta
 left join clientes cl on cl.id_punto_sgi = s.id_punto_sgi
-left join vendedores v on v.nombre = s.vendedor_nombre;
+left join vendedores v on v.nombre = s.vendedor_nombre
+where not exists (
+  -- round(...,2): la columna es numeric(14,2) y trunca al guardar; el texto
+  -- crudo del CSV trae mas decimales (artefacto de float de Excel/Python) --
+  -- sin el round, esta comparacion nunca empata contra una fila ya guardada
+  -- y el anti-join duplicaria todo en una segunda corrida.
+  select 1 from ventas ve
+  where ve.ruta_id = r.ruta_id
+    and ve.producto_id = p.producto_id
+    and ve.fecha_pedido = s.fecha_pedido::date
+    and ve.cantidad_vendida = round(s.cantidad_vendida::numeric, 2)
+    and coalesce(ve.valor_venta_general, -1) = coalesce(round(nullif(s.valor_venta_general, '')::numeric, 2), -1)
+    and coalesce(ve.cliente_id, -1) = coalesce(cl.cliente_id, -1)
+);
 
 -- ============================================================
--- Validacion: filas cargadas vs filas del CSV (deben coincidir exacto)
+-- Validacion: toda fila de cada CSV debe tener representacion en la tabla
+-- destino (por llave natural) al terminar -- sirve igual para una carga
+-- fresca que para una incremental sobre datos ya existentes.
 -- ============================================================
 do $$
 declare
-  r record;
-  bien boolean := true;
+  faltan int;
 begin
-  for r in
-    select * from (values
-      ('regionales', (select count(*) from regionales), (select count(*) from stg_regionales)),
-      ('canales', (select count(*) from canales), (select count(*) from stg_canales)),
-      ('zonas', (select count(*) from zonas), (select count(*) from stg_zonas)),
-      ('rutas', (select count(*) from rutas), (select count(*) from stg_rutas)),
-      ('vendedores', (select count(*) from vendedores), (select count(*) from stg_vendedores)),
-      ('asignaciones_ruta', (select count(*) from asignaciones_ruta), (select count(*) from stg_asignaciones_ruta)),
-      ('clientes', (select count(*) from clientes), (select count(*) from stg_clientes)),
-      ('rutas_puntos', (select count(*) from rutas_puntos), (select count(*) from stg_rutas_puntos)),
-      ('marcas', (select count(*) from marcas), (select count(*) from stg_marcas)),
-      ('categorias', (select count(*) from categorias), (select count(*) from stg_categorias)),
-      ('subcategorias', (select count(*) from subcategorias), (select count(*) from stg_subcategorias)),
-      ('productos', (select count(*) from productos), (select count(*) from stg_productos)),
-      ('visitas', (select count(*) from visitas), (select count(*) from stg_visitas)),
-      ('ventas', (select count(*) from ventas), (select count(*) from stg_ventas))
-    ) as t(tabla, cargadas, csv)
-  loop
-    if r.cargadas <> r.csv then
-      bien := false;
-      raise warning '% : % cargadas vs % en el CSV -- NO coinciden', r.tabla, r.cargadas, r.csv;
-    else
-      raise notice '% : % filas OK', r.tabla, r.cargadas;
-    end if;
-  end loop;
-  if not bien then
-    raise exception 'Alguna tabla no cargo el 100%% de su CSV -- revisa los warnings arriba antes de hacer commit.';
-  end if;
+  select count(*) into faltan from stg_regionales s where not exists (select 1 from regionales t where t.nombre = s.nombre);
+  if faltan > 0 then raise exception 'regionales: % filas del CSV no quedaron en la tabla', faltan; end if;
+
+  select count(*) into faltan from stg_canales s where not exists (select 1 from canales t where t.nombre = s.nombre);
+  if faltan > 0 then raise exception 'canales: % filas del CSV no quedaron en la tabla', faltan; end if;
+
+  select count(*) into faltan from (select distinct nombre from stg_zonas) s where not exists (select 1 from zonas t where t.nombre = s.nombre);
+  if faltan > 0 then raise exception 'zonas: % filas del CSV no quedaron en la tabla', faltan; end if;
+
+  select count(*) into faltan from stg_rutas s where not exists (select 1 from rutas t where t.codigo_ruta = s.codigo_ruta);
+  if faltan > 0 then raise exception 'rutas: % filas del CSV no quedaron en la tabla', faltan; end if;
+
+  select count(*) into faltan from stg_vendedores s where not exists (select 1 from vendedores t where t.nombre = s.nombre and t.rol = s.rol);
+  if faltan > 0 then raise exception 'vendedores: % filas del CSV no quedaron en la tabla', faltan; end if;
+
+  select count(*) into faltan from stg_clientes s where not exists (select 1 from clientes t where t.id_punto_sgi = s.id_punto_sgi);
+  if faltan > 0 then raise exception 'clientes: % filas del CSV no quedaron en la tabla', faltan; end if;
+
+  select count(*) into faltan
+  from stg_asignaciones_ruta s
+  join rutas r on r.codigo_ruta = s.codigo_ruta
+  join vendedores v on v.nombre = s.vendedor_nombre
+  where not exists (select 1 from asignaciones_ruta t where t.ruta_id = r.ruta_id and t.vendedor_id = v.vendedor_id);
+  if faltan > 0 then raise exception 'asignaciones_ruta: % filas del CSV no quedaron en la tabla', faltan; end if;
+
+  select count(*) into faltan
+  from stg_rutas_puntos s
+  join rutas r on r.codigo_ruta = s.codigo_ruta
+  where not exists (
+    select 1 from rutas_puntos t
+    where t.ruta_id = r.ruta_id and t.fecha_ejecucion = s.fecha_ejecucion::date and t.orden_visita = s.orden_visita::smallint
+  );
+  if faltan > 0 then raise exception 'rutas_puntos: % filas del CSV no quedaron en la tabla', faltan; end if;
+
+  select count(*) into faltan from stg_marcas s where not exists (select 1 from marcas t where t.nombre = s.nombre);
+  if faltan > 0 then raise exception 'marcas: % filas del CSV no quedaron en la tabla', faltan; end if;
+
+  select count(*) into faltan from stg_categorias s where not exists (select 1 from categorias t where t.nombre = s.nombre);
+  if faltan > 0 then raise exception 'categorias: % filas del CSV no quedaron en la tabla', faltan; end if;
+
+  select count(*) into faltan from stg_subcategorias s where not exists (select 1 from subcategorias t where t.nombre = s.nombre);
+  if faltan > 0 then raise exception 'subcategorias: % filas del CSV no quedaron en la tabla', faltan; end if;
+
+  select count(*) into faltan from stg_productos s where not exists (select 1 from productos t where t.cod_producto = s.cod_producto);
+  if faltan > 0 then raise exception 'productos: % filas del CSV no quedaron en la tabla', faltan; end if;
+
+  select count(*) into faltan
+  from stg_visitas s
+  join clientes cl on cl.id_punto_sgi = s.id_punto_sgi
+  join vendedores v on v.nombre = s.vendedor_nombre
+  where not exists (
+    select 1 from visitas t
+    where t.cliente_id = cl.cliente_id and t.vendedor_id = v.vendedor_id
+      and t.fecha_hora_visita = (to_timestamp(s.fecha_hora_visita, 'YYYY-MM-DD HH24:MI:SS') at time zone 'America/Bogota')
+  );
+  if faltan > 0 then raise exception 'visitas: % filas del CSV no quedaron en la tabla', faltan; end if;
+
+  select count(*) into faltan
+  from stg_ventas s
+  join productos p on p.cod_producto = s.cod_producto
+  join rutas r on r.codigo_ruta = s.codigo_ruta
+  left join clientes cl on cl.id_punto_sgi = s.id_punto_sgi
+  where not exists (
+    select 1 from ventas t
+    where t.ruta_id = r.ruta_id
+      and t.producto_id = p.producto_id
+      and t.fecha_pedido = s.fecha_pedido::date
+      and t.cantidad_vendida = round(s.cantidad_vendida::numeric, 2)
+      and coalesce(t.valor_venta_general, -1) = coalesce(round(nullif(s.valor_venta_general, '')::numeric, 2), -1)
+      and coalesce(t.cliente_id, -1) = coalesce(cl.cliente_id, -1)
+  );
+  if faltan > 0 then raise exception 'ventas: % filas del CSV no quedaron en la tabla', faltan; end if;
+
+  raise notice 'OK -- el 100%% de cada CSV esta representado en su tabla destino.';
 end $$;
 
 commit;
 
-\echo 'Carga completa y validada.'
+\echo 'Carga completa y validada (idempotente: seguro sobre base vacia o ya cargada).'
 
 -- ============================================================
 -- Para recargar desde cero (DESTRUCTIVO -- borra todo el alcance CENTRO):
