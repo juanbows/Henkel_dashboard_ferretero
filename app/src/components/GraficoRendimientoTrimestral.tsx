@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import type { DiaRendimiento } from "../data/datosEjemplo";
+import type { DiaRutero } from "../api";
 
 const HK_AQUA = "#005FBE";
 const HK_RED = "#E1000F";
@@ -24,14 +24,15 @@ const formatoFechaLarga = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString("es-CO", { weekday: "short", day: "numeric", month: "short" });
 
 const nombresMes: Record<string, string> = {
-  "05": "mayo", "06": "junio", "07": "julio",
+  "01": "enero", "02": "febrero", "03": "marzo", "04": "abril", "05": "mayo", "06": "junio",
+  "07": "julio", "08": "agosto", "09": "septiembre", "10": "octubre", "11": "noviembre", "12": "diciembre",
 };
 
 export function GraficoRendimientoTrimestral({
   dias,
   diaDestacado,
 }: {
-  dias: DiaRendimiento[];
+  dias: DiaRutero[];
   /** fecha YYYY-MM-DD a marcar de forma permanente, ej. el día que se acaba de hacer clic */
   diaDestacado?: string;
 }) {
@@ -86,7 +87,7 @@ export function GraficoRendimientoTrimestral({
         onPointerMove={manejarMovimiento}
         onPointerLeave={() => setHoverIdx(null)}
         role="img"
-        aria-label="Venta diaria de la ruta a lo largo del trimestre mayo-julio 2026"
+        aria-label="Venta diaria de la ruta a lo largo del histórico cargado"
       >
         {/* Gridlines horizontales, recesivas */}
         {ticksY.map((v) => (
@@ -152,7 +153,10 @@ export function GraficoRendimientoTrimestral({
           }}
         >
           <div className="text-gray-500 capitalize mb-1">{formatoFechaLarga(activo.fecha)}</div>
-          <div className="font-semibold text-gray-900">{formatoCOPCompacto(activo.ventaTotal)}</div>
+          <div className="font-semibold text-gray-900">
+            {formatoCOPCompacto(activo.ventaTotal)}
+            {activo.ventaEsPromedio && <span className="text-gray-400 font-normal"> (prom.)</span>}
+          </div>
           <div className="text-gray-500">
             {activo.puntosConVenta} de {activo.puntosProgramados} puntos con venta
           </div>

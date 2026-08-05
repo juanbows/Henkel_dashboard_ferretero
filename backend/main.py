@@ -5,11 +5,10 @@ Lee de las vistas creadas en supabase/migrations/20260805093726_agrega_vistas_ap
 (v_puntos_venta, v_rutas_resumen, v_ruta_puntos, v_mejor_dia_por_ruta) en vez de
 tocar las tablas con SQL propio, para no repetir esa logica en dos lados.
 
-Alcance de este backend por ahora: los datos REALES que ya estaban bloqueados
-por no tener como leer Supabase desde el navegador (puntos del mapa, rutas,
-recorrido). El detalle dia a dia / paradas / comparador del panel de rutas
-sigue siendo la data de ejemplo del frontend — esa es una tarea aparte
-(cruce ventas-visitas, con una decision de negocio pendiente todavia).
+Cubre los datos REALES del dashboard: puntos del mapa, rutas, recorrido,
+ventas por ruta, y el detalle dia a dia / paradas de cada ruta (ver
+_venta_es_promedio mas abajo para la salvedad de ese ultimo grupo). Lo unico
+que sigue siendo ejemplo en el frontend es AlertsView.
 
 Desarrollo:
     python3 -m venv venv && source venv/bin/activate
@@ -214,3 +213,90 @@ def ventas_resumen(mes: str = Query(description="YYYY-MM, ej. 2026-07")):
         "tendenciaPct": tendencia_pct,
         "serieDiaria": [{"fecha": f, "valor": v} for f, v in sorted(por_fecha.items())],
     }
+
+
+def _venta_es_promedio(codigo_ruta: str, fecha: str) -> bool:
+    """True si el valor de venta de ese punto/dia es un PROMEDIO de referencia,
+    no la venta real de esa visita puntual.
+
+    Viene de rutas_puntos.sell_out_referencia, que a su vez viene tal cual del
+    Excel del rutero -- pero ese Excel tuvo dos formatos incompatibles en el
+    historico (ver docs/hallazgos-visitas-sgi.md, "Ruteros ampliado -- 6
+    meses"): febrero-mayo 2026 trajo la columna "PROMEDIO $ SELL OUT" (un
+    promedio fijo que se repite en cada visita del cliente, verificado en
+    vivo), junio en adelante trae "SELL OUT" real. ESF-D-012 (papelero)
+    siempre fue formato ampliado, aunque hoy no tiene ningun valor cargado
+    (0% de cobertura) asi que en la practica esto no se le nota todavia.
+    """
+    if codigo_ruta == "ESF-D-012":
+        return True
+    return fecha < "2026-06-01"
+
+
+@app.get("/api/rutas/{codigo_ruta}/rutero")
+def rutero_de_ruta(codigo_ruta: str):
+    """Dia a dia real de la ruta (v_rutero_dia), toda la historia cargada.
+
+    ventaEsPromedio marca los dias donde ventaTotal no es la venta real de
+    ese dia sino el promedio de referencia descrito en _venta_es_promedio.
+    """
+    filas = (
+        supabase.table("v_rutero_dia")
+        .select("fecha,puntos_programados,puntos_con_venta,venta_total")
+        .eq("codigo_ruta", codigo_ruta)
+        .order("fecha")
+        .execute()
+        .data
+    )
+    return [
+        {
+            "fecha": f["fecha"],
+            "mes": f["fecha"][:7],
+            "puntosProgramados": f["puntos_programados"],
+            "puntosConVenta": f["puntos_con_venta"],
+            "ventaTotal": f["venta_total"],
+            "ventaEsPromedio": _venta_es_promedio(codigo_ruta, f["fecha"]),
+        }
+        for f in filas
+    ]
+
+
+@app.get("/api/rutas/{codigo_ruta}/paradas")
+def paradas_de_ruta(codigo_ruta: str, fecha: str = Query(description="YYYY-MM-DD")):
+    """Paradas reales de un dia (v_ruta_puntos_historial): para cada punto,
+    la fecha y venta de SU ejecucion anterior en esa misma ruta (calculado
+    con lag() sobre rutas_puntos, no cruzando contra ventas -- esa tabla solo
+    resuelve ~79% de las filas por NIT, esto usa una fuente 100% propia de
+    la ruta).
+
+    No incluye distancia/duracion entre paradas: tramos_distancia (la cache
+    pensada para eso) esta creada pero vacia todavia -- no hay ese dato real,
+    y no se debe inventar.
+    """
+    filas = (
+        supabase.table("v_ruta_puntos_historial")
+        .select("orden_visita,cliente_id,nombre,venta,fecha_visita_anterior,venta_visita_anterior")
+        .eq("codigo_ruta", codigo_ruta)
+        .eq("fecha", fecha)
+        .order("orden_visita")
+        .execute()
+        .data
+    )
+    if not filas:
+        raise HTTPException(status_code=404, detail=f"Sin paradas para {codigo_ruta} en {fecha}")
+
+    return [
+        {
+            "orden": f["orden_visita"],
+            "clienteId": f["cliente_id"],
+            "nombre": f["nombre"],
+            "venta": f["venta"],
+            "ventaEsPromedio": _venta_es_promedio(codigo_ruta, fecha),
+            "ultimaVisita": f["fecha_visita_anterior"],
+            "ventaUltimaVisita": f["venta_visita_anterior"],
+            "ventaUltimaVisitaEsPromedio": (
+                _venta_es_promedio(codigo_ruta, f["fecha_visita_anterior"]) if f["fecha_visita_anterior"] else None
+            ),
+        }
+        for f in filas
+    ]
