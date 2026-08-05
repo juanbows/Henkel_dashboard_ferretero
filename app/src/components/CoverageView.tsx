@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, Store } from "lucide-react";
 import { MapView } from "./MapView";
 import { DetalleRutaPanel } from "./DetalleRutaPanel";
-import { RUTAS, REGIONES, MESES_DISPONIBLES, PDV_POR_ESF, HECHOS_REALES } from "../data/datosEjemplo";
+import { REGIONES, MESES_DISPONIBLES } from "../data/datosEjemplo";
+import { fetchRutas, fetchResumen, type RutaResumen, type Resumen } from "../api";
 
 const TODAS_LAS_RUTAS = "TODAS";
 
@@ -12,6 +13,20 @@ export function CoverageView() {
   const [mes, setMes] = useState<string>(MESES_DISPONIBLES[0].valor);
   const [diaSeleccionado, setDiaSeleccionado] = useState<string | null>(null);
 
+  // Rutas y conteos reales, del backend — no más constantes fijas en el frontend.
+  const [rutas, setRutas] = useState<RutaResumen[]>([]);
+  const [resumen, setResumen] = useState<Resumen | null>(null);
+  const [errorApi, setErrorApi] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([fetchRutas(), fetchResumen()])
+      .then(([r, res]) => {
+        setRutas(r);
+        setResumen(res);
+      })
+      .catch((err) => setErrorApi(err.message));
+  }, []);
+
   // cambiar de ruta (o cerrar el panel) olvida el dia que se tenia elegido
   const setEsf = (nuevo: string) => {
     setEsfState(nuevo);
@@ -19,9 +34,9 @@ export function CoverageView() {
   };
 
   const pdvDelFiltro = useMemo(() => {
-    if (esf === TODAS_LAS_RUTAS) return HECHOS_REALES.totalPuntosVenta;
-    return PDV_POR_ESF[esf as (typeof RUTAS)[number]] ?? 0;
-  }, [esf]);
+    if (esf === TODAS_LAS_RUTAS) return resumen?.totalPuntosVenta ?? 0;
+    return rutas.find((r) => r.codigo_ruta === esf)?.pdv_count ?? 0;
+  }, [esf, rutas, resumen]);
 
   return (
     <div className="flex-1 flex relative">
@@ -30,9 +45,15 @@ export function CoverageView() {
         <div>
           <h2 className="brand-font text-2xl font-bold mb-1 text-text-body">Cobertura Bogotá</h2>
           <p className="text-sm text-gray-500">
-            {HECHOS_REALES.totalPuntosVenta.toLocaleString("es-CO")} puntos de venta totales · {HECHOS_REALES.rutasActivas} rutas activas
+            {resumen ? resumen.totalPuntosVenta.toLocaleString("es-CO") : "…"} puntos de venta totales · {rutas.length || "…"} rutas activas
           </p>
         </div>
+
+        {errorApi && (
+          <div className="bg-brand-red/5 border border-brand-red/20 rounded-lg p-3 text-xs text-brand-red">
+            No se pudo conectar con el backend ({errorApi}). Corré <code>cd backend && uvicorn main:app --reload --port 8000</code>.
+          </div>
+        )}
 
         {/* Filtros */}
         <div className="flex flex-col gap-3">
@@ -45,10 +66,10 @@ export function CoverageView() {
               onChange={(e) => setEsf(e.target.value)}
               className="border border-gray-200 rounded-md p-2 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua"
             >
-              <option value={TODAS_LAS_RUTAS}>Todas las rutas ({RUTAS.length})</option>
-              {RUTAS.map((r) => (
-                <option key={r} value={r}>
-                  {r}
+              <option value={TODAS_LAS_RUTAS}>Todas las rutas ({rutas.length})</option>
+              {rutas.map((r) => (
+                <option key={r.codigo_ruta} value={r.codigo_ruta}>
+                  {r.codigo_ruta}
                 </option>
               ))}
             </select>
@@ -85,7 +106,7 @@ export function CoverageView() {
             </select>
           </div>
 
-          {/* PDV del ESF filtrado — dato real, consultado contra Supabase */}
+          {/* PDV del ESF filtrado — dato real, vía el backend */}
           <div className="flex items-center gap-2 bg-brand-aqua/10 border border-brand-aqua/20 rounded-md px-3 py-2 mt-1">
             <Store className="text-brand-aqua shrink-0" size={16} />
             <span className="text-sm text-gray-700">
@@ -96,13 +117,23 @@ export function CoverageView() {
         </div>
 
         {/* Puntos sin geocodificar — dato real */}
-        <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 flex items-start gap-3">
-          <AlertCircle className="text-brand-aqua shrink-0 mt-0.5" size={18} />
-          <div>
-            <h4 className="font-semibold text-sm">{HECHOS_REALES.puntosSinGeocodificar} PDV pendientes de geocodificar</h4>
-            <p className="text-xs text-gray-500 mt-1">Sin coordenada confirmada todavía. No se muestran en el mapa.</p>
+        {resumen && (
+          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 flex items-start gap-3">
+            <AlertCircle className="text-brand-aqua shrink-0 mt-0.5" size={18} />
+            <div>
+              <h4 className="font-semibold text-sm">
+                {resumen.puntosSinGeocodificar === 0
+                  ? "100% de los puntos tienen coordenada"
+                  : `${resumen.puntosSinGeocodificar} PDV pendientes de geocodificar`}
+              </h4>
+              <p className="text-xs text-gray-500 mt-1">
+                {resumen.puntosSinGeocodificar === 0
+                  ? "Todos los puntos activos se muestran en el mapa."
+                  : "Sin coordenada confirmada todavía. No se muestran en el mapa."}
+              </p>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       <MapView rutaSeleccionada={esf === TODAS_LAS_RUTAS ? "" : esf} diaSeleccionado={diaSeleccionado} />

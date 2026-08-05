@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { fetchPuntosVenta, fetchRecorrido, type Recorrido } from "../api";
 
 // Henkel Brand Hub — henkel-brand-hub.com/brand-design/colors.html
 const HK_AQUA = "#005FBE";
@@ -17,8 +18,6 @@ type PropiedadesPunto = {
   zona: string;
   codigo_ruta: string | null;
 };
-
-type RutaDia = Record<string, { fecha: string; puntos: { cliente_id: number; orden_visita: number }[] }>;
 
 const RUTA_VACIA: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
@@ -38,7 +37,7 @@ export function MapView({
   const mapaRef = useRef<maplibregl.Map | null>(null);
   const puntosPorCliente = useRef<Map<number, [number, number]>>(new Map());
   const puntosGeojsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
-  const rutasDiaRef = useRef<RutaDia | null>(null);
+  const recorridoCacheRef = useRef<Map<string, Recorrido | null>>(new Map());
 
   const [mapaListo, setMapaListo] = useState(false);
   const [capasListas, setCapasListas] = useState(false);
@@ -74,19 +73,9 @@ export function MapView({
 
     let cancelado = false;
 
-    Promise.all([
-      fetch("/data/puntos_venta.geojson").then((r) => {
-        if (!r.ok) throw new Error("No se encontró puntos_venta.geojson — corre app/scripts/exportar_mapa.py");
-        return r.json();
-      }),
-      fetch("/data/rutas_dia.json").then((r) => {
-        if (!r.ok) throw new Error("No se encontró rutas_dia.json — corre app/scripts/exportar_mapa.py");
-        return r.json();
-      }),
-    ])
-      .then(([puntosGeojson, rutasDia]: [GeoJSON.FeatureCollection, RutaDia]) => {
+    fetchPuntosVenta()
+      .then((puntosGeojson) => {
         if (cancelado) return;
-        rutasDiaRef.current = rutasDia;
         puntosGeojsonRef.current = puntosGeojson;
 
         for (const f of puntosGeojson.features) {
@@ -224,6 +213,7 @@ export function MapView({
   }, [rutaSeleccionada, capasListas]);
 
   // Redibuja la ruta trazada cuando cambia el ESF filtrado (viene del panel izquierdo).
+  // El recorrido real se pide al backend por ruta, bajo demanda, y se cachea en memoria.
   useEffect(() => {
     const mapa = mapaRef.current;
     if (!mapa || !capasListas) return;
@@ -231,58 +221,91 @@ export function MapView({
     const puntosSource = mapa.getSource("ruta-puntos") as maplibregl.GeoJSONSource | undefined;
     if (!lineaSource || !puntosSource) return;
 
-    const rutaDia = rutasDiaRef.current?.[rutaSeleccionada];
-    if (!rutaSeleccionada || !rutaDia) {
+    if (!rutaSeleccionada) {
       lineaSource.setData(RUTA_VACIA);
       puntosSource.setData(RUTA_VACIA);
       setDiaSinDatosReales(null);
       return;
     }
 
-    // Solo tenemos el trazado real de UN dia por ruta (el "mejor dia" exportado
-    // por exportar_mapa.py); el resto del rutero mensual en el panel es de
-    // ejemplo y no tiene cliente_id real para ubicar en el mapa. Si el dia
-    // elegido no es ese, se avisa en vez de inventar un trazado.
-    if (diaSeleccionado && diaSeleccionado !== rutaDia.fecha) {
-      lineaSource.setData(RUTA_VACIA);
-      puntosSource.setData(RUTA_VACIA);
-      setDiaSinDatosReales({ fechaPedida: diaSeleccionado, fechaReal: rutaDia.fecha });
+    let cancelado = false;
+
+    const dibujar = (rutaDia: Recorrido | null) => {
+      if (cancelado) return;
+
+      if (!rutaDia) {
+        lineaSource.setData(RUTA_VACIA);
+        puntosSource.setData(RUTA_VACIA);
+        setDiaSinDatosReales(null);
+        return;
+      }
+
+      // Solo tenemos el trazado real de UN dia por ruta (el "mejor dia", el
+      // de mas puntos); el resto del rutero mensual en el panel es de
+      // ejemplo y no tiene cliente_id real para ubicar en el mapa. Si el dia
+      // elegido no es ese, se avisa en vez de inventar un trazado.
+      if (diaSeleccionado && diaSeleccionado !== rutaDia.fecha) {
+        lineaSource.setData(RUTA_VACIA);
+        puntosSource.setData(RUTA_VACIA);
+        setDiaSinDatosReales({ fechaPedida: diaSeleccionado, fechaReal: rutaDia.fecha });
+        return;
+      }
+      setDiaSinDatosReales(null);
+
+      const ordenados = [...rutaDia.puntos].sort((a, b) => a.orden_visita - b.orden_visita);
+      const coords = ordenados
+        .map((p) => puntosPorCliente.current.get(p.cliente_id))
+        .filter((c): c is [number, number] => !!c);
+
+      lineaSource.setData({
+        type: "FeatureCollection",
+        features: [{ type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: {} }],
+      });
+      type PuntoRutaFeature = GeoJSON.Feature<GeoJSON.Point, { orden_visita: number }>;
+      puntosSource.setData({
+        type: "FeatureCollection",
+        features: ordenados
+          .map((p): PuntoRutaFeature | null => {
+            const coord = puntosPorCliente.current.get(p.cliente_id);
+            if (!coord) return null;
+            return {
+              type: "Feature",
+              geometry: { type: "Point", coordinates: coord },
+              properties: { orden_visita: p.orden_visita },
+            };
+          })
+          .filter((f): f is PuntoRutaFeature => f !== null),
+      });
+
+      if (coords.length) {
+        const bounds = coords.reduce(
+          (b, c) => b.extend(c),
+          new maplibregl.LngLatBounds(coords[0], coords[0]),
+        );
+        mapa.fitBounds(bounds, { padding: 80, maxZoom: 15 });
+      }
+    };
+
+    const cacheada = recorridoCacheRef.current.get(rutaSeleccionada);
+    if (cacheada !== undefined) {
+      dibujar(cacheada);
       return;
     }
-    setDiaSinDatosReales(null);
 
-    const ordenados = [...rutaDia.puntos].sort((a, b) => a.orden_visita - b.orden_visita);
-    const coords = ordenados
-      .map((p) => puntosPorCliente.current.get(p.cliente_id))
-      .filter((c): c is [number, number] => !!c);
+    fetchRecorrido(rutaSeleccionada)
+      .then((r) => {
+        recorridoCacheRef.current.set(rutaSeleccionada, r);
+        dibujar(r);
+      })
+      .catch(() => {
+        // 404 (ruta sin recorrido cargado) u otro error de red — no hay trazado, no se inventa.
+        recorridoCacheRef.current.set(rutaSeleccionada, null);
+        dibujar(null);
+      });
 
-    lineaSource.setData({
-      type: "FeatureCollection",
-      features: [{ type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: {} }],
-    });
-    type PuntoRutaFeature = GeoJSON.Feature<GeoJSON.Point, { orden_visita: number }>;
-    puntosSource.setData({
-      type: "FeatureCollection",
-      features: ordenados
-        .map((p): PuntoRutaFeature | null => {
-          const coord = puntosPorCliente.current.get(p.cliente_id);
-          if (!coord) return null;
-          return {
-            type: "Feature",
-            geometry: { type: "Point", coordinates: coord },
-            properties: { orden_visita: p.orden_visita },
-          };
-        })
-        .filter((f): f is PuntoRutaFeature => f !== null),
-    });
-
-    if (coords.length) {
-      const bounds = coords.reduce(
-        (b, c) => b.extend(c),
-        new maplibregl.LngLatBounds(coords[0], coords[0]),
-      );
-      mapa.fitBounds(bounds, { padding: 80, maxZoom: 15 });
-    }
+    return () => {
+      cancelado = true;
+    };
   }, [rutaSeleccionada, diaSeleccionado, capasListas]);
 
   // El mapa reacciona a cambios de tamaño del contenedor (ej. al abrir el panel de detalle).

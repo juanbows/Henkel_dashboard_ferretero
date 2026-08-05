@@ -30,6 +30,11 @@ build/
 *.local
 *.tsbuildinfo
 
+# Python / backend
+venv/
+__pycache__/
+*.pyc
+
 # Herramientas locales
 .claude/
 .DS_Store
