@@ -30,22 +30,15 @@ export type VentasResumen = {
 export type DiaRutero = {
   fecha: string;
   mes: string;
-  puntosProgramados: number;
-  puntosConVenta: number;
-  ventaTotal: number;
-  // true si ventaTotal es un promedio de referencia del rutero (formato de
-  // origen feb-may 2026), no la venta real de ese día — ver app/api/index.py.
-  ventaEsPromedio: boolean;
+  puntosProgramados: number; // real, de rutas_puntos (agenda)
+  ventaTotal: number; // real, de la tabla ventas por ruta+fecha_pedido
+  clientesConVenta: number; // real, clientes distintos con venta ese día
 };
 export type ParadaDia = {
   orden: number;
   clienteId: number;
   nombre: string;
-  venta: number;
-  ventaEsPromedio: boolean;
   ultimaVisita: string | null;
-  ventaUltimaVisita: number | null;
-  ventaUltimaVisitaEsPromedio: boolean | null;
 };
 
 async function obtener<T>(ruta: string): Promise<T> {

@@ -13,10 +13,6 @@ const formatoFechaCorta = (iso: string) => {
 
 const nombresDia = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
-function EtiquetaPromedio() {
-  return <span className="text-gray-400 font-normal italic"> (prom.)</span>;
-}
-
 export function DetalleRutaPanel({
   esf,
   mes,
@@ -83,7 +79,7 @@ export function DetalleRutaPanel({
   const mesEtiqueta = MESES_DISPONIBLES.find((m) => m.valor === mes)?.etiqueta ?? mes;
 
   const totalProgramados = dias.reduce((acc, d) => acc + d.puntosProgramados, 0);
-  const totalConVenta = dias.reduce((acc, d) => acc + d.puntosConVenta, 0);
+  const totalClientesConVenta = dias.reduce((acc, d) => acc + d.clientesConVenta, 0);
   const totalVenta = dias.reduce((acc, d) => acc + d.ventaTotal, 0);
 
   return (
@@ -113,11 +109,11 @@ export function DetalleRutaPanel({
             <div className="brand-font font-bold text-lg">{totalProgramados}</div>
           </div>
           <div className="bg-gray-50 rounded-lg p-2">
-            <div className="text-[10px] uppercase text-gray-400 font-semibold">Con venta</div>
-            <div className="brand-font font-bold text-lg">{totalConVenta}</div>
+            <div className="text-[10px] uppercase text-gray-400 font-semibold">Clientes con venta</div>
+            <div className="brand-font font-bold text-lg">{totalClientesConVenta}</div>
           </div>
           <div className="bg-gray-50 rounded-lg p-2">
-            <div className="text-[10px] uppercase text-gray-400 font-semibold">Venta del mes</div>
+            <div className="text-[10px] uppercase text-gray-400 font-semibold">Venta real del mes</div>
             <div className="brand-font font-bold text-base">{formatoCOP(totalVenta)}</div>
           </div>
         </div>
@@ -134,15 +130,15 @@ export function DetalleRutaPanel({
               <tr>
                 <th className="text-left font-semibold uppercase tracking-wider px-4 py-2">Día</th>
                 <th className="text-right font-semibold uppercase tracking-wider px-2 py-2">Progr.</th>
-                <th className="text-right font-semibold uppercase tracking-wider px-2 py-2">Con venta</th>
-                <th className="text-right font-semibold uppercase tracking-wider px-2 py-2">Venta total</th>
-                <th className="text-right font-semibold uppercase tracking-wider px-4 py-2">Prom./punto</th>
+                <th className="text-right font-semibold uppercase tracking-wider px-2 py-2">Clientes c/venta</th>
+                <th className="text-right font-semibold uppercase tracking-wider px-2 py-2">Venta real</th>
+                <th className="text-right font-semibold uppercase tracking-wider px-4 py-2">Prom./cliente</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
               {dias.map((d) => {
                 const fecha = new Date(d.fecha + "T00:00:00");
-                const promedioPorPunto = d.puntosConVenta > 0 ? d.ventaTotal / d.puntosConVenta : 0;
+                const promedioPorCliente = d.clientesConVenta > 0 ? d.ventaTotal / d.clientesConVenta : 0;
                 const expandido = diaExpandido === d.fecha;
                 const idxEnHistorial = historial.findIndex((t) => t.fecha === d.fecha);
                 const ultimasVeces = idxEnHistorial > 0 ? historial.slice(Math.max(0, idxEnHistorial - 5), idxEnHistorial) : [];
@@ -162,14 +158,11 @@ export function DetalleRutaPanel({
                         {expandido ? <ChevronDown size={12} className="text-gray-400" /> : <ChevronRight size={12} className="text-gray-400" />}
                         {nombresDia[fecha.getDay()]} {fecha.getDate()}
                       </td>
-                      <td className="px-2 py-2 text-right text-gray-600">{d.puntosProgramados}</td>
-                      <td className="px-2 py-2 text-right text-gray-600">{d.puntosConVenta}</td>
-                      <td className="px-2 py-2 text-right text-gray-900 font-medium">
-                        {formatoCOP(d.ventaTotal)}
-                        {d.ventaEsPromedio && d.ventaTotal > 0 && <EtiquetaPromedio />}
-                      </td>
+                      <td className="px-2 py-2 text-right text-gray-600">{d.puntosProgramados || "—"}</td>
+                      <td className="px-2 py-2 text-right text-gray-600">{d.clientesConVenta}</td>
+                      <td className="px-2 py-2 text-right text-gray-900 font-medium">{formatoCOP(d.ventaTotal)}</td>
                       <td className="px-4 py-2 text-right text-gray-600">
-                        {d.puntosConVenta > 0 ? formatoCOP(Math.round(promedioPorPunto)) : "—"}
+                        {d.clientesConVenta > 0 ? formatoCOP(Math.round(promedioPorCliente)) : "—"}
                       </td>
                     </tr>
                     {expandido && (
@@ -198,10 +191,7 @@ export function DetalleRutaPanel({
                               {ultimasVeces.map((u) => (
                                 <div key={u.fecha} className="shrink-0 bg-white border border-gray-100 rounded-md px-2 py-1.5 text-center min-w-[4.5rem]">
                                   <div className="text-[10px] text-gray-400">{formatoFechaCorta(u.fecha)}</div>
-                                  <div className="text-[11px] font-medium text-gray-700">
-                                    {formatoCOP(u.ventaTotal)}
-                                    {u.ventaEsPromedio && u.ventaTotal > 0 && <EtiquetaPromedio />}
-                                  </div>
+                                  <div className="text-[11px] font-medium text-gray-700">{formatoCOP(u.ventaTotal)}</div>
                                 </div>
                               ))}
                               <div className="shrink-0 bg-brand-aqua/5 border border-brand-aqua/20 rounded-md px-2 py-1.5 text-center min-w-[4.5rem]">
@@ -222,8 +212,7 @@ export function DetalleRutaPanel({
                                 <thead className="sticky top-0 bg-gray-50 text-gray-400">
                                   <tr>
                                     <th className="text-left font-semibold uppercase tracking-wider px-2.5 py-1.5">PDV</th>
-                                    <th className="text-right font-semibold uppercase tracking-wider px-2 py-1.5">Fecha últ. visita</th>
-                                    <th className="text-right font-semibold uppercase tracking-wider px-2.5 py-1.5">Valor últ. venta</th>
+                                    <th className="text-right font-semibold uppercase tracking-wider px-2.5 py-1.5">Fecha últ. visita</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-50">
@@ -233,25 +222,16 @@ export function DetalleRutaPanel({
                                         <span className="text-gray-400 font-mono w-5 inline-block text-right mr-1.5">{p.orden}</span>
                                         <span className="text-gray-800 font-medium">{p.nombre}</span>
                                       </td>
-                                      <td className="px-2 py-1.5 text-right text-gray-500 whitespace-nowrap">
+                                      <td className="px-2.5 py-1.5 text-right text-gray-500 whitespace-nowrap">
                                         {p.ultimaVisita ? formatoFechaCorta(p.ultimaVisita) : <span className="text-gray-400 italic">sin visita previa</span>}
-                                      </td>
-                                      <td className="px-2.5 py-1.5 text-right whitespace-nowrap">
-                                        {p.ultimaVisita && p.ventaUltimaVisita ? (
-                                          <span className="text-gray-800 font-medium">
-                                            {formatoCOP(p.ventaUltimaVisita)}
-                                            {p.ventaUltimaVisitaEsPromedio && <EtiquetaPromedio />}
-                                          </span>
-                                        ) : (
-                                          <span className="text-gray-400">—</span>
-                                        )}
                                       </td>
                                     </tr>
                                   ))}
                                 </tbody>
                               </table>
                               <p className="text-[10px] text-gray-400 px-2.5 py-1.5 border-t border-gray-100">
-                                Distancia entre paradas: sin dato real todavía (la caché de tramos existe pero nadie la ha llenado).
+                                Venta y distancia por punto individual: sin dato real confiable todavía (ver "Venta real del mes"
+                                arriba para la cifra agregada de la ruta, esa sí es real).
                               </p>
                             </div>
                           )}

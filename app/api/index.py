@@ -10,9 +10,10 @@ que el frontend, con app/vercel.json reescribiendo /api/* hacia esta funcion
 -- produccion es mismo origen, sin CORS. Ver app/api/README.md.
 
 Cubre los datos REALES del dashboard: puntos del mapa, rutas, recorrido,
-ventas por ruta, y el detalle dia a dia / paradas de cada ruta (ver
-_venta_es_promedio mas abajo para la salvedad de ese ultimo grupo). Lo unico
-que sigue siendo ejemplo en el frontend es AlertsView.
+ventas por ruta, y el detalle dia a dia de cada ruta (el "rutero" combina
+programacion real de rutas_puntos con venta real de la tabla ventas -- ver
+rutero_de_ruta mas abajo). Lo unico que sigue siendo ejemplo en el frontend
+es AlertsView.
 
 Desarrollo local:
     cd app/api
@@ -268,59 +269,66 @@ def ventas_resumen(mes: str = Query(description="YYYY-MM, ej. 2026-07")):
     }
 
 
-def _venta_es_promedio(codigo_ruta: str, fecha: str) -> bool:
-    """True si el valor de venta de ese punto/dia es un PROMEDIO de referencia,
-    no la venta real de esa visita puntual.
-
-    Viene de rutas_puntos.sell_out_referencia, que a su vez viene tal cual del
-    Excel del rutero -- pero ese Excel tuvo dos formatos incompatibles en el
-    historico (ver docs/hallazgos-visitas-sgi.md, "Ruteros ampliado -- 6
-    meses"): febrero-mayo 2026 trajo la columna "PROMEDIO $ SELL OUT" (un
-    promedio fijo que se repite en cada visita del cliente, verificado en
-    vivo), junio en adelante trae "SELL OUT" real. ESF-D-012 (papelero)
-    siempre fue formato ampliado, aunque hoy no tiene ningun valor cargado
-    (0% de cobertura) asi que en la practica esto no se le nota todavia.
-    """
-    if codigo_ruta == "ESF-D-012":
-        return True
-    return fecha < "2026-06-01"
-
-
 @app.get("/api/rutas/{codigo_ruta}/rutero")
 def rutero_de_ruta(codigo_ruta: str):
-    """Dia a dia real de la ruta (v_rutero_dia), toda la historia cargada.
+    """Dia a dia de la ruta, toda la historia cargada: cuantos puntos estaban
+    programados (real, rutas_puntos) + cuanto vendio realmente ese dia (real,
+    tabla ventas por ruta+fecha_pedido).
 
-    ventaEsPromedio marca los dias donde ventaTotal no es la venta real de
-    ese dia sino el promedio de referencia descrito en _venta_es_promedio.
+    Antes ventaTotal/puntosConVenta salian de rutas_puntos.sell_out_referencia
+    (la columna "SELL OUT" que trae el propio Excel del rutero). Se
+    verifico en vivo (2026-08-06, ver commit) que ese valor NUNCA es la venta
+    real de una visita puntual, en NINGUN mes: por cliente es una cifra fija
+    que se repite durante semanas/meses (confirmado en 4 rutas distintas) --
+    un promedio de referencia que se actualiza cada tanto, no una
+    transaccion. La venta real vive en la tabla `ventas` (ruta_id 100%
+    poblado, auditada fila por fila contra el Excel fuente real).
+
+    Se devuelve la union de fechas de ambas fuentes: un dia puede tener
+    programacion sin venta ese dia exacto (o viceversa, si una venta real
+    cae en una fecha sin rutero) -- se muestra 0 en la que falte, no se
+    inventa.
     """
-    filas = (
+    programados = (
         supabase.table("v_rutero_dia")
-        .select("fecha,puntos_programados,puntos_con_venta,venta_total")
+        .select("fecha,puntos_programados")
         .eq("codigo_ruta", codigo_ruta)
-        .order("fecha")
         .execute()
         .data
     )
+    ventas_dia = (
+        supabase.table("v_ventas_diarias")
+        .select("fecha,valor_total,clientes_con_venta")
+        .eq("codigo_ruta", codigo_ruta)
+        .execute()
+        .data
+    )
+
+    por_fecha: dict[str, dict] = {}
+    for f in programados:
+        por_fecha[f["fecha"]] = {"puntosProgramados": f["puntos_programados"], "ventaTotal": 0, "clientesConVenta": 0}
+    for f in ventas_dia:
+        entrada = por_fecha.setdefault(f["fecha"], {"puntosProgramados": 0, "ventaTotal": 0, "clientesConVenta": 0})
+        entrada["ventaTotal"] = f["valor_total"] or 0
+        entrada["clientesConVenta"] = f["clientes_con_venta"] or 0
+
     return [
-        {
-            "fecha": f["fecha"],
-            "mes": f["fecha"][:7],
-            "puntosProgramados": f["puntos_programados"],
-            "puntosConVenta": f["puntos_con_venta"],
-            "ventaTotal": f["venta_total"],
-            "ventaEsPromedio": _venta_es_promedio(codigo_ruta, f["fecha"]),
-        }
-        for f in filas
+        {"fecha": fecha, "mes": fecha[:7], **datos}
+        for fecha, datos in sorted(por_fecha.items())
     ]
 
 
 @app.get("/api/rutas/{codigo_ruta}/paradas")
 def paradas_de_ruta(codigo_ruta: str, fecha: str = Query(description="YYYY-MM-DD")):
-    """Paradas reales de un dia (v_ruta_puntos_historial): para cada punto,
-    la fecha y venta de SU ejecucion anterior en esa misma ruta (calculado
-    con lag() sobre rutas_puntos, no cruzando contra ventas -- esa tabla solo
-    resuelve ~79% de las filas por NIT, esto usa una fuente 100% propia de
-    la ruta).
+    """Paradas reales de un dia (v_ruta_puntos_historial): orden de visita,
+    cliente y fecha de SU visita anterior en esa misma ruta (real, calculado
+    con lag() sobre rutas_puntos).
+
+    No incluye venta por punto: sell_out_referencia (la unica fuente con esa
+    granularidad) no es confiable a nivel de visita puntual (ver rutero_de_ruta
+    arriba), y la tabla ventas no resuelve cliente_id para ~21% de sus filas
+    por NIT, asi que tampoco da una cifra real y completa a nivel de punto.
+    Mejor no mostrar el dato que mostrar uno que parece preciso y no lo es.
 
     No incluye distancia/duracion entre paradas: tramos_distancia (la cache
     pensada para eso) esta creada pero vacia todavia -- no hay ese dato real,
@@ -328,7 +336,7 @@ def paradas_de_ruta(codigo_ruta: str, fecha: str = Query(description="YYYY-MM-DD
     """
     filas = (
         supabase.table("v_ruta_puntos_historial")
-        .select("orden_visita,cliente_id,nombre,venta,fecha_visita_anterior,venta_visita_anterior")
+        .select("orden_visita,cliente_id,nombre,fecha_visita_anterior")
         .eq("codigo_ruta", codigo_ruta)
         .eq("fecha", fecha)
         .order("orden_visita")
@@ -343,13 +351,7 @@ def paradas_de_ruta(codigo_ruta: str, fecha: str = Query(description="YYYY-MM-DD
             "orden": f["orden_visita"],
             "clienteId": f["cliente_id"],
             "nombre": f["nombre"],
-            "venta": f["venta"],
-            "ventaEsPromedio": _venta_es_promedio(codigo_ruta, fecha),
             "ultimaVisita": f["fecha_visita_anterior"],
-            "ventaUltimaVisita": f["venta_visita_anterior"],
-            "ventaUltimaVisitaEsPromedio": (
-                _venta_es_promedio(codigo_ruta, f["fecha_visita_anterior"]) if f["fecha_visita_anterior"] else None
-            ),
         }
         for f in filas
     ]
