@@ -132,24 +132,46 @@ def puntos_venta(ruta: str | None = Query(default=None, description="Filtra por 
 
 
 @app.get("/api/rutas/{codigo_ruta}/recorrido")
-def recorrido_de_ruta(codigo_ruta: str, fecha: str | None = Query(default=None, description="YYYY-MM-DD; si se omite, usa el dia con mas puntos")):
+def recorrido_de_ruta(
+    codigo_ruta: str,
+    fecha: str | None = Query(default=None, description="YYYY-MM-DD; si se omite, usa el dia con mas puntos"),
+    mes: str | None = Query(default=None, description="YYYY-MM; sin `fecha`, restringe el 'mejor dia' a este mes en vez de toda la historia"),
+):
     """Secuencia real de paradas de una ruta en un dia (v_ruta_puntos), ordenada por orden_visita.
 
-    Si no se pasa `fecha`, usa el dia con mas puntos para esa ruta
-    (v_mejor_dia_por_ruta) — el resto del historico tiene el mismo dato
-    disponible, solo hay que pasar la fecha explicita.
+    Sin `fecha`: usa el dia con mas puntos para esa ruta. Si ademas se pasa
+    `mes`, ese "mejor dia" se busca SOLO dentro de ese mes (via v_rutero_dia)
+    -- necesario porque no todos los meses tienen rutero cargado para todas
+    las rutas (ej. ESF-D-007/008 no tienen junio, hueco real). Sin `mes`,
+    usa el mejor dia de toda la historia (v_mejor_dia_por_ruta).
     """
     if not fecha:
-        mejor = (
-            supabase.table("v_mejor_dia_por_ruta")
-            .select("fecha_ejecucion")
-            .eq("codigo_ruta", codigo_ruta)
-            .execute()
-            .data
-        )
-        if not mejor:
-            raise HTTPException(status_code=404, detail=f"No hay recorrido cargado para {codigo_ruta}")
-        fecha = mejor[0]["fecha_ejecucion"]
+        if mes:
+            mejor = (
+                supabase.table("v_rutero_dia")
+                .select("fecha")
+                .eq("codigo_ruta", codigo_ruta)
+                .gte("fecha", f"{mes}-01")
+                .lt("fecha", f"{_sumar_meses(mes, 1)}-01")
+                .order("puntos_programados", desc=True)
+                .limit(1)
+                .execute()
+                .data
+            )
+            if not mejor:
+                raise HTTPException(status_code=404, detail=f"No hay recorrido cargado para {codigo_ruta} en {mes}")
+            fecha = mejor[0]["fecha"]
+        else:
+            mejor = (
+                supabase.table("v_mejor_dia_por_ruta")
+                .select("fecha_ejecucion")
+                .eq("codigo_ruta", codigo_ruta)
+                .execute()
+                .data
+            )
+            if not mejor:
+                raise HTTPException(status_code=404, detail=f"No hay recorrido cargado para {codigo_ruta}")
+            fecha = mejor[0]["fecha_ejecucion"]
 
     filas = (
         supabase.table("v_ruta_puntos")

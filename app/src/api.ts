@@ -57,10 +57,14 @@ async function obtener<T>(ruta: string): Promise<T> {
 export const fetchRutas = () => obtener<RutaResumen[]>("/api/rutas");
 export const fetchResumen = () => obtener<Resumen>("/api/resumen");
 export const fetchPuntosVenta = () => obtener<GeoJSON.FeatureCollection>("/api/puntos-venta");
-export const fetchRecorrido = (codigoRuta: string, fecha?: string) =>
-  obtener<Recorrido>(
-    `/api/rutas/${encodeURIComponent(codigoRuta)}/recorrido${fecha ? `?fecha=${encodeURIComponent(fecha)}` : ""}`,
-  );
+export const fetchRecorrido = (codigoRuta: string, fecha?: string, mes?: string) => {
+  const query = fecha
+    ? `?fecha=${encodeURIComponent(fecha)}`
+    : mes
+      ? `?mes=${encodeURIComponent(mes)}`
+      : "";
+  return obtener<Recorrido>(`/api/rutas/${encodeURIComponent(codigoRuta)}/recorrido${query}`);
+};
 export const fetchVentasPorRuta = (mes: string) =>
   obtener<VentaPorRuta[]>(`/api/ventas/por-ruta?mes=${encodeURIComponent(mes)}`);
 export const fetchVentasResumen = (mes: string) =>

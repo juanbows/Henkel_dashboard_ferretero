@@ -135,7 +135,7 @@ export function CoverageView({ mes, onCambiarMes }: { mes: string; onCambiarMes:
         )}
       </div>
 
-      <MapView rutaSeleccionada={esf === TODAS_LAS_RUTAS ? "" : esf} diaSeleccionado={diaSeleccionado} />
+      <MapView rutaSeleccionada={esf === TODAS_LAS_RUTAS ? "" : esf} mes={mes} diaSeleccionado={diaSeleccionado} />
 
       {esf !== TODAS_LAS_RUTAS && (
         <DetalleRutaPanel esf={esf} mes={mes} onCerrar={() => setEsf(TODAS_LAS_RUTAS)} onDiaSeleccionado={setDiaSeleccionado} />

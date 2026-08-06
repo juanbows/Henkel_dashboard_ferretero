@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { fetchPuntosVenta, fetchRecorrido, type Recorrido } from "../api";
+import { MESES_DISPONIBLES } from "../data/datosEjemplo";
 
 // Henkel Brand Hub — henkel-brand-hub.com/brand-design/colors.html
 const HK_AQUA = "#005FBE";
@@ -23,9 +24,11 @@ const RUTA_VACIA: GeoJSON.FeatureCollection = { type: "FeatureCollection", featu
 
 export function MapView({
   rutaSeleccionada,
+  mes,
   diaSeleccionado,
 }: {
   rutaSeleccionada: string;
+  mes: string;
   diaSeleccionado: string | null;
 }) {
   const contenedorRef = useRef<HTMLDivElement>(null);
@@ -273,20 +276,24 @@ export function MapView({
       }
     };
 
-    const claveCache = `${rutaSeleccionada}|${diaSeleccionado ?? ""}`;
+    // Sin día elegido, el "mejor día" se busca dentro del mes filtrado (no
+    // de toda la historia) — si no, el mapa podía mostrar el trazado de un
+    // mes distinto al que dice el filtro (ej. el mejor día de julio con
+    // "Junio 2026" seleccionado arriba, aunque esa ruta no tenga junio).
+    const claveCache = `${rutaSeleccionada}|${diaSeleccionado ?? `mes:${mes}`}`;
     const cacheada = recorridoCacheRef.current.get(claveCache);
     if (cacheada !== undefined) {
       dibujar(cacheada);
       return;
     }
 
-    fetchRecorrido(rutaSeleccionada, diaSeleccionado ?? undefined)
+    fetchRecorrido(rutaSeleccionada, diaSeleccionado ?? undefined, diaSeleccionado ? undefined : mes)
       .then((r) => {
         recorridoCacheRef.current.set(claveCache, r);
         dibujar(r);
       })
       .catch(() => {
-        // 404 (dia sin recorrido cargado, ej. domingo) u otro error de red — no hay trazado, no se inventa.
+        // 404 (mes/dia sin recorrido cargado, hueco real) u otro error de red — no hay trazado, no se inventa.
         recorridoCacheRef.current.set(claveCache, null);
         dibujar(null);
       });
@@ -294,7 +301,7 @@ export function MapView({
     return () => {
       cancelado = true;
     };
-  }, [rutaSeleccionada, diaSeleccionado, capasListas]);
+  }, [rutaSeleccionada, mes, diaSeleccionado, capasListas]);
 
   // El mapa reacciona a cambios de tamaño del contenedor (ej. al abrir el panel de detalle).
   useEffect(() => {
@@ -320,7 +327,9 @@ export function MapView({
 
       {errorRecorrido && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-white shadow-md border border-gray-200 rounded-lg px-4 py-2 text-xs text-gray-600 max-w-sm text-center">
-          No se pudo cargar el recorrido de {rutaSeleccionada} para este día.
+          {diaSeleccionado
+            ? `No se pudo cargar el recorrido de ${rutaSeleccionada} para este día.`
+            : `${rutaSeleccionada} no tiene rutero cargado en ${MESES_DISPONIBLES.find((m) => m.valor === mes)?.etiqueta ?? mes}.`}
         </div>
       )}
 
