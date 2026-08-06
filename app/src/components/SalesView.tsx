@@ -3,10 +3,6 @@ import { TrendingUp, TrendingDown, ChevronDown, MapPin, AlertCircle } from "luci
 import { HECHOS_REALES } from "../data/datosEjemplo";
 import { fetchVentasPorRuta, fetchVentasResumen, type VentaPorRuta, type VentasResumen } from "../api";
 
-// "Mes actual" del dashboard, igual al que muestra el chip del header (Header.tsx).
-// No es la fecha real de hoy: es el mes que este dashboard de ejemplo esta mostrando.
-const MES_ACTUAL = "2026-07";
-
 function formatoMillones(valor: number): string {
   return `$${(valor / 1_000_000).toFixed(1)}M`;
 }
@@ -19,19 +15,22 @@ function formatoPeriodo(serieDiaria: { fecha: string }[]): string {
   return `${primero.getDate()} - ${ultimo.getDate()} ${mesEtiqueta}`;
 }
 
-export function SalesView() {
+export function SalesView({ mes }: { mes: string }) {
   const [resumen, setResumen] = useState<VentasResumen | null>(null);
   const [porRuta, setPorRuta] = useState<VentaPorRuta[]>([]);
   const [errorApi, setErrorApi] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([fetchVentasResumen(MES_ACTUAL), fetchVentasPorRuta(MES_ACTUAL)])
+    setResumen(null);
+    setPorRuta([]);
+    setErrorApi(null);
+    Promise.all([fetchVentasResumen(mes), fetchVentasPorRuta(mes)])
       .then(([r, pr]) => {
         setResumen(r);
         setPorRuta(pr);
       })
       .catch((err) => setErrorApi(err.message));
-  }, []);
+  }, [mes]);
 
   const maxVentaRuta = Math.max(1, ...porRuta.map((r) => r.valor_total));
   const maxSerieDiaria = Math.max(1, ...(resumen?.serieDiaria.map((d) => d.valor) ?? [1]));

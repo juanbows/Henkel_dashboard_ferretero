@@ -12,20 +12,21 @@ export const HECHOS_REALES = {
   cuotaMensualDisponible: false,
 };
 
-// Meses con datos reales de visitas en Supabase (visitas.fecha_hora_visita: 2025-01 a 2026-07).
-// La composición de puntos por ruta (rutas_puntos) hoy solo existe para julio 2026 —
-// los demás meses sirven para filtrar historial de visitas, no la lista de PDV de la ruta.
+// Meses reales con rutero cargado (rutas_puntos.fecha_ejecucion: feb-jul 2026,
+// verificado en vivo — las 6 rutas cubren ese mismo rango). ventas.fecha_pedido
+// tiene historia mucho más larga (desde 2024), pero el filtro se acota a este
+// rango para que Ventas por ruta y el detalle día a día de cada ruta (que sí
+// depende de rutas_puntos) muestren siempre algo real juntos, no una mitad
+// vacía. Si se carga más historia de Ruteros, extender este rango.
+const nombresMes = [
+  "enero", "febrero", "marzo", "abril", "mayo", "junio",
+  "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+];
+
 function generarMesesDisponibles(): { valor: string; etiqueta: string }[] {
-  const nombres = [
-    "enero", "febrero", "marzo", "abril", "mayo", "junio",
-    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
-  ];
   const meses: { valor: string; etiqueta: string }[] = [];
-  for (let anio = 2025; anio <= 2026; anio++) {
-    const ultimoMes = anio === 2026 ? 7 : 12;
-    for (let mes = 1; mes <= ultimoMes; mes++) {
-      meses.push({ valor: `${anio}-${String(mes).padStart(2, "0")}`, etiqueta: `${nombres[mes - 1]} ${anio}` });
-    }
+  for (let mes = 2; mes <= 7; mes++) {
+    meses.push({ valor: `2026-${String(mes).padStart(2, "0")}`, etiqueta: `${nombresMes[mes - 1]} 2026` });
   }
   return meses.reverse(); // más reciente primero
 }

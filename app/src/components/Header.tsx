@@ -12,10 +12,12 @@ export function Header({
   vistaActiva,
   onCambiarVista,
   cantidadAlertas,
+  mesEtiqueta,
 }: {
   vistaActiva: Vista;
   onCambiarVista: (v: Vista) => void;
   cantidadAlertas: number;
+  mesEtiqueta: string;
 }) {
   return (
     <>
@@ -50,9 +52,9 @@ export function Header({
             <span className="text-[10px] uppercase tracking-wider text-gray-400">Ejecutado por</span>
             <img src="/eficacia-logo.png" alt="Eficacia" className="h-4 w-auto opacity-80" />
           </div>
-          <div className="flex items-center gap-2 border border-gray-200 rounded-md px-3 py-1.5 bg-gray-50 text-sm">
+          <div className="flex items-center gap-2 border border-gray-200 rounded-md px-3 py-1.5 bg-gray-50 text-sm capitalize">
             <Calendar size={16} className="text-gray-500" />
-            <span>Jul 2026</span>
+            <span>{mesEtiqueta}</span>
           </div>
           <div className="h-8 w-8 bg-brand-warm-grey rounded-full flex items-center justify-center font-bold text-gray-700">
             A

@@ -7,10 +7,9 @@ import { fetchRutas, fetchResumen, type RutaResumen, type Resumen } from "../api
 
 const TODAS_LAS_RUTAS = "TODAS";
 
-export function CoverageView() {
+export function CoverageView({ mes, onCambiarMes }: { mes: string; onCambiarMes: (mes: string) => void }) {
   const [esf, setEsfState] = useState<string>(TODAS_LAS_RUTAS);
   const [region, setRegion] = useState<string>(REGIONES[0]);
-  const [mes, setMes] = useState<string>(MESES_DISPONIBLES[0].valor);
   const [diaSeleccionado, setDiaSeleccionado] = useState<string | null>(null);
 
   // Rutas y conteos reales, del backend — no más constantes fijas en el frontend.
@@ -95,7 +94,7 @@ export function CoverageView() {
             <label className="text-xs text-gray-500">Mes</label>
             <select
               value={mes}
-              onChange={(e) => setMes(e.target.value)}
+              onChange={(e) => onCambiarMes(e.target.value)}
               className="border border-gray-200 rounded-md p-2 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua capitalize"
             >
               {MESES_DISPONIBLES.map((m) => (
@@ -139,7 +138,7 @@ export function CoverageView() {
       <MapView rutaSeleccionada={esf === TODAS_LAS_RUTAS ? "" : esf} diaSeleccionado={diaSeleccionado} />
 
       {esf !== TODAS_LAS_RUTAS && (
-        <DetalleRutaPanel esf={esf} onCerrar={() => setEsf(TODAS_LAS_RUTAS)} onDiaSeleccionado={setDiaSeleccionado} />
+        <DetalleRutaPanel esf={esf} mes={mes} onCerrar={() => setEsf(TODAS_LAS_RUTAS)} onDiaSeleccionado={setDiaSeleccionado} />
       )}
     </div>
   );

@@ -1,12 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { X, ChevronRight, ChevronDown, MapPin, TrendingUp, TrendingDown, LineChart } from "lucide-react";
 import { fetchRutero, fetchParadas, type DiaRutero, type ParadaDia } from "../api";
+import { MESES_DISPONIBLES } from "../data/datosEjemplo";
 import { GraficoRendimientoTrimestral } from "./GraficoRendimientoTrimestral";
-
-// "Mes actual" del dashboard, igual al de SalesView.tsx y al chip del header
-// (Header.tsx) — no es la fecha real de hoy, es el mes que este dashboard
-// de ejemplo está mostrando.
-const MES_ACTUAL = "2026-07";
 
 const formatoCOP = (n: number) => `$${Math.round(n).toLocaleString("es-CO")}`;
 
@@ -23,10 +19,12 @@ function EtiquetaPromedio() {
 
 export function DetalleRutaPanel({
   esf,
+  mes,
   onCerrar,
   onDiaSeleccionado,
 }: {
   esf: string;
+  mes: string;
   onCerrar: () => void;
   onDiaSeleccionado: (fecha: string | null) => void;
 }) {
@@ -47,6 +45,16 @@ export function DetalleRutaPanel({
       .then(setHistorial)
       .catch((err) => setErrorApi(err.message));
   }, [esf]);
+
+  // Cambiar de mes no necesita volver a pedir el historial (fetchRutero ya
+  // trae todos los meses de la ruta) pero sí colapsar el día expandido: si
+  // quedó abierto un día que ya no pertenece al mes mostrado, tanto la tabla
+  // como el trazado en el mapa quedarían mostrando algo de otro mes.
+  useEffect(() => {
+    setDiaExpandidoState(null);
+    setParadas(null);
+    onDiaSeleccionado(null);
+  }, [mes, onDiaSeleccionado]);
 
   const setDiaExpandido = (fecha: string | null) => {
     setDiaExpandidoState(fecha);
@@ -71,7 +79,8 @@ export function DetalleRutaPanel({
       .finally(() => setParadasCargando(false));
   };
 
-  const dias = historial.filter((d) => d.mes === MES_ACTUAL);
+  const dias = historial.filter((d) => d.mes === mes);
+  const mesEtiqueta = MESES_DISPONIBLES.find((m) => m.valor === mes)?.etiqueta ?? mes;
 
   const totalProgramados = dias.reduce((acc, d) => acc + d.puntosProgramados, 0);
   const totalConVenta = dias.reduce((acc, d) => acc + d.puntosConVenta, 0);
@@ -82,7 +91,9 @@ export function DetalleRutaPanel({
       <div className="p-3 border-b border-gray-100 flex items-start justify-between">
         <div>
           <h3 className="brand-font font-bold text-lg">{esf}</h3>
-          <p className="text-sm text-gray-500">Rutero de julio 2026, día a día</p>
+          <p className="text-sm text-gray-500">
+            Rutero de <span className="capitalize">{mesEtiqueta}</span>, día a día
+          </p>
         </div>
         <button onClick={onCerrar} className="text-gray-400 hover:text-gray-700 shrink-0">
           <X size={18} />
@@ -112,7 +123,9 @@ export function DetalleRutaPanel({
         </div>
 
         {dias.length === 0 && !errorApi && (
-          <div className="p-4 text-sm text-gray-400 text-center">Sin rutero cargado para {esf} en julio 2026.</div>
+          <div className="p-4 text-sm text-gray-400 text-center">
+            Sin rutero cargado para {esf} en <span className="capitalize">{mesEtiqueta}</span>.
+          </div>
         )}
 
         {dias.length > 0 && (
