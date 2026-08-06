@@ -91,7 +91,7 @@ export function DetalleRutaPanel({
 
       {errorApi && (
         <div className="bg-brand-red/5 border-b border-brand-red/20 p-2.5 text-xs text-brand-red">
-          No se pudo conectar con el backend ({errorApi}). Corré <code>cd backend && uvicorn main:app --reload --port 8000</code>.
+          No se pudo conectar con el backend ({errorApi}). Corré <code>cd app/api && uvicorn index:app --reload --port 8000</code>.
         </div>
       )}
 

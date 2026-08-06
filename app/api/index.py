@@ -1,20 +1,25 @@
-"""Backend minimo del dashboard — unico lugar que usa la key service_role.
+"""API minima del dashboard — unico lugar que usa la key service_role.
 
 El navegador nunca ve esta key: llama a esta API, y esta API llama a Supabase.
-Lee de las vistas creadas en supabase/migrations/20260805093726_agrega_vistas_api.sql
-(v_puntos_venta, v_rutas_resumen, v_ruta_puntos, v_mejor_dia_por_ruta) en vez de
-tocar las tablas con SQL propio, para no repetir esa logica en dos lados.
+Lee de vistas SQL (supabase/migrations/*_agrega_vistas_*.sql) en vez de tocar
+las tablas directamente, para no repetir joins/casteos en Python.
+
+Vive en app/api/ (no en una carpeta backend/ aparte) porque asi lo espera
+Vercel: se despliega como funcion serverless de Python en el MISMO proyecto
+que el frontend, con app/vercel.json reescribiendo /api/* hacia esta funcion
+-- produccion es mismo origen, sin CORS. Ver app/api/README.md.
 
 Cubre los datos REALES del dashboard: puntos del mapa, rutas, recorrido,
 ventas por ruta, y el detalle dia a dia / paradas de cada ruta (ver
 _venta_es_promedio mas abajo para la salvedad de ese ultimo grupo). Lo unico
 que sigue siendo ejemplo en el frontend es AlertsView.
 
-Desarrollo:
+Desarrollo local:
+    cd app/api
     python3 -m venv venv && source venv/bin/activate
     pip install -r requirements.txt
     cp .env.example .env   # y pegar la service_role key (nunca se comitea)
-    uvicorn main:app --reload --port 8000
+    uvicorn index:app --reload --port 8000
 """
 
 import os
@@ -33,10 +38,11 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
 
 app = FastAPI(title="Dashboard rutas ferretero — API")
 
-# Solo para desarrollo local. Si esto se despliega alguna vez, restringir a
-# los dominios reales del frontend y agregar autenticacion — hoy cualquiera
-# que le pegue a esta API con red hacia ella puede leer estos endpoints,
-# porque todavia no hay capa de auth (ver documento de arquitectura, JWT+roles).
+# Solo importa en desarrollo local (Vite en 5173, esta API en 8000 aparte).
+# En produccion el frontend y esta funcion viven en el mismo dominio de
+# Vercel (ver app/vercel.json) asi que el navegador nunca dispara CORS.
+# Sigue sin haber capa de auth (ver documento de arquitectura, JWT+roles) —
+# cualquiera con la URL publica tiene acceso de lectura via service_role.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],
