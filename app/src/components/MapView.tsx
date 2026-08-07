@@ -192,18 +192,25 @@ export function MapView({
     };
   }, [mapaListo]);
 
-  // Que puntos de venta se muestran segun el ESF + mes elegidos. Sin ruta
-  // seleccionada, se muestra el set completo (ya cargado una vez al montar).
-  // Con ruta, se pide al backend el rutero REAL de ese mes puntual
-  // (v_puntos_venta_ruta_mes) en vez de filtrar el set completo por
-  // "asignacion mas reciente" (v_puntos_venta) -- un cliente puede haber
-  // estado en esta ruta ese mes aunque despues lo hayan reasignado a otra.
+  // Que puntos de venta se muestran segun el ESF + mes elegidos, y si hay un
+  // dia puntual abierto en el panel. Con un dia abierto, el trazado rojo
+  // (ruta-linea/ruta-puntos, mas abajo) ya muestra exactamente los puntos de
+  // ESE dia -- mostrar ademas el mes completo aca mezclaba visualmente
+  // puntos de otros dias (a veces de zonas bien distintas de Bogota, si la
+  // ruta cubre distintas zonas segun el dia) con el recorrido puntual que se
+  // esta mirando. Sin dia abierto, se ve el mes completo (union de todos
+  // los dias reales, v_puntos_venta_ruta_mes) o el set entero sin ruta.
   useEffect(() => {
     const mapa = mapaRef.current;
     const geojson = puntosGeojsonRef.current;
     if (!mapa || !capasListas || !geojson) return;
     const puntosVentaSource = mapa.getSource("puntos-venta") as maplibregl.GeoJSONSource | undefined;
     if (!puntosVentaSource) return;
+
+    if (diaSeleccionado) {
+      puntosVentaSource.setData(RUTA_VACIA);
+      return;
+    }
 
     if (!rutaSeleccionada) {
       puntosVentaSource.setData(geojson);
@@ -222,7 +229,7 @@ export function MapView({
     return () => {
       cancelado = true;
     };
-  }, [rutaSeleccionada, mes, capasListas]);
+  }, [rutaSeleccionada, mes, diaSeleccionado, capasListas]);
 
   // Redibuja la ruta trazada cuando cambia el ESF filtrado o el día elegido
   // en el panel (DetalleRutaPanel). El recorrido real se pide al backend por
