@@ -31,6 +31,26 @@ ya están cargados en producción), correrlo borra la data real de las demás ru
    `20260806_junio_esf-d-008.sql` como ejemplo de formato/nivel de detalle del
    comentario de cabecera.
 
+## Si el archivo trae clientes nuevos (no solo visitas de clientes ya conocidos)
+
+Pasa cuando un punto no resuelve por `id_punto_sgi` contra `clientes` — ej. filas sin
+columna de identificador propio en el Excel fuente (ver
+`20260807_rutero_007_julio_faltantes_id_nulo.sql`, donde 121 clientes nunca habían
+entrado a la tabla por esa causa). En ese caso:
+
+1. Verificar contra Supabase que ninguno de los NIT nuevos ya exista en `clientes`
+   (evita duplicar el mismo cliente con dos `cliente_id`).
+2. Crear zonas nuevas si el Excel trae `COD ZONA` que todavía no está en la tabla
+   `zonas`.
+3. Ejecutar el `INSERT INTO clientes (...)` con nombre/dirección/NIT reales — pero
+   **ese insert no se comitea**, por la misma razón que `supabase/seed/*.csv` está en
+   `.gitignore` (Ley 1581, ver comentario en `.gitignore`). Corre una sola vez contra
+   Supabase y ya queda ahí.
+4. Anotar el rango de `cliente_id` resultante (suele ser contiguo si no hubo otra
+   escritura concurrente) y usar esos IDs como literales — no subqueries por NIT — en
+   el `INSERT INTO rutas_puntos` que sí se comitea, para que el archivo commiteado no
+   contenga PII en ningún punto (ni siquiera en un `where nit = '...'`).
+
 **Importante**: si en algún momento se corre el pipeline completo (una reconstrucción
 total intencional), estos inserts incrementales se pierden a menos que el Excel
 original de cada uno también esté presente en `Ruteros/CENTRO/` en ese momento.
