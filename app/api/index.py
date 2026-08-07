@@ -102,13 +102,31 @@ def resumen():
 
 
 @app.get("/api/puntos-venta")
-def puntos_venta(ruta: str | None = Query(default=None, description="Filtra por codigo_ruta, ej. ESF-D-007")):
-    """Puntos de venta reales con coordenada, como GeoJSON (v_puntos_venta).
+def puntos_venta(
+    ruta: str | None = Query(default=None, description="Filtra por codigo_ruta, ej. ESF-D-007"),
+    mes: str | None = Query(default=None, description="YYYY-MM. Solo tiene efecto si se pasa junto con ruta"),
+):
+    """Puntos de venta reales con coordenada, como GeoJSON.
+
+    Sin `mes`: v_puntos_venta, que ubica a cada cliente en la ruta de su
+    asignacion MAS RECIENTE (toda la historia). Con `ruta` + `mes` juntos:
+    v_puntos_venta_ruta_mes, que en cambio usa el rutero real de ese mes
+    puntual -- un cliente puede haber estado en esta ruta ese mes aunque su
+    asignacion mas reciente (mas adelante en el tiempo) haya sido otra.
+    Sin esto, el mapa mostraba puntos que nunca estuvieron en esa ruta ese
+    mes (o le faltaban los que si estuvieron pero luego se reasignaron).
 
     Pagina con _fetch_todas_las_filas: son ~2017 filas sin filtro, por encima
     del limite de 1000 de PostgREST.
     """
     def query():
+        if ruta and mes:
+            return (
+                supabase.table("v_puntos_venta_ruta_mes")
+                .select("*")
+                .eq("codigo_ruta", ruta)
+                .eq("mes", f"{mes}-01")
+            )
         q = supabase.table("v_puntos_venta").select("*")
         return q.eq("codigo_ruta", ruta) if ruta else q
 

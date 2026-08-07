@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertCircle, Store } from "lucide-react";
 import { MapView } from "./MapView";
 import { DetalleRutaPanel } from "./DetalleRutaPanel";
 import { REGIONES, MESES_DISPONIBLES } from "../data/datosEjemplo";
-import { fetchRutas, fetchResumen, type RutaResumen, type Resumen } from "../api";
+import { fetchRutas, fetchResumen, fetchPuntosVenta, type RutaResumen, type Resumen } from "../api";
 
 const TODAS_LAS_RUTAS = "TODAS";
 
@@ -16,6 +16,9 @@ export function CoverageView({ mes, onCambiarMes }: { mes: string; onCambiarMes:
   const [rutas, setRutas] = useState<RutaResumen[]>([]);
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [errorApi, setErrorApi] = useState<string | null>(null);
+  // PDV de la ruta filtrada, EN ESE MES puntual (no el total histórico de la
+  // ruta) — mismo criterio real que usa el mapa (v_puntos_venta_ruta_mes).
+  const [pdvRutaMes, setPdvRutaMes] = useState<number | null>(null);
 
   useEffect(() => {
     Promise.all([fetchRutas(), fetchResumen()])
@@ -26,16 +29,32 @@ export function CoverageView({ mes, onCambiarMes }: { mes: string; onCambiarMes:
       .catch((err) => setErrorApi(err.message));
   }, []);
 
+  useEffect(() => {
+    if (esf === TODAS_LAS_RUTAS) {
+      setPdvRutaMes(null);
+      return;
+    }
+    let cancelado = false;
+    setPdvRutaMes(null);
+    fetchPuntosVenta(esf, mes)
+      .then((geojson) => {
+        if (!cancelado) setPdvRutaMes(geojson.features.length);
+      })
+      .catch(() => {
+        if (!cancelado) setPdvRutaMes(0);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [esf, mes]);
+
   // cambiar de ruta (o cerrar el panel) olvida el dia que se tenia elegido
   const setEsf = (nuevo: string) => {
     setEsfState(nuevo);
     setDiaSeleccionado(null);
   };
 
-  const pdvDelFiltro = useMemo(() => {
-    if (esf === TODAS_LAS_RUTAS) return resumen?.totalPuntosVenta ?? 0;
-    return rutas.find((r) => r.codigo_ruta === esf)?.pdv_count ?? 0;
-  }, [esf, rutas, resumen]);
+  const pdvDelFiltro = esf === TODAS_LAS_RUTAS ? (resumen?.totalPuntosVenta ?? 0) : (pdvRutaMes ?? 0);
 
   return (
     <div className="flex-1 flex relative">
@@ -105,12 +124,14 @@ export function CoverageView({ mes, onCambiarMes }: { mes: string; onCambiarMes:
             </select>
           </div>
 
-          {/* PDV del ESF filtrado — dato real, vía el backend */}
+          {/* PDV del ESF filtrado — dato real, vía el backend. Con ruta
+              elegida, es el rutero real de ese mes puntual (mismo criterio
+              que usa el mapa), no el histórico total de la ruta. */}
           <div className="flex items-center gap-2 bg-brand-aqua/10 border border-brand-aqua/20 rounded-md px-3 py-2 mt-1">
             <Store className="text-brand-aqua shrink-0" size={16} />
             <span className="text-sm text-gray-700">
               <strong className="brand-font">{pdvDelFiltro.toLocaleString("es-CO")}</strong>{" "}
-              {esf === TODAS_LAS_RUTAS ? "puntos de venta en total" : `puntos de venta en ${esf}`}
+              {esf === TODAS_LAS_RUTAS ? "puntos de venta en total" : `puntos de venta en ${esf} ese mes`}
             </span>
           </div>
         </div>

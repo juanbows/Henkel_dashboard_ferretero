@@ -192,7 +192,12 @@ export function MapView({
     };
   }, [mapaListo]);
 
-  // Filtra que puntos de venta se muestran (y por lo tanto como agrupan) segun el ESF elegido.
+  // Que puntos de venta se muestran segun el ESF + mes elegidos. Sin ruta
+  // seleccionada, se muestra el set completo (ya cargado una vez al montar).
+  // Con ruta, se pide al backend el rutero REAL de ese mes puntual
+  // (v_puntos_venta_ruta_mes) en vez de filtrar el set completo por
+  // "asignacion mas reciente" (v_puntos_venta) -- un cliente puede haber
+  // estado en esta ruta ese mes aunque despues lo hayan reasignado a otra.
   useEffect(() => {
     const mapa = mapaRef.current;
     const geojson = puntosGeojsonRef.current;
@@ -202,13 +207,22 @@ export function MapView({
 
     if (!rutaSeleccionada) {
       puntosVentaSource.setData(geojson);
-    } else {
-      puntosVentaSource.setData({
-        type: "FeatureCollection",
-        features: geojson.features.filter((f) => f.properties?.codigo_ruta === rutaSeleccionada),
-      });
+      return;
     }
-  }, [rutaSeleccionada, capasListas]);
+
+    let cancelado = false;
+    fetchPuntosVenta(rutaSeleccionada, mes)
+      .then((geojsonRutaMes) => {
+        if (!cancelado) puntosVentaSource.setData(geojsonRutaMes);
+      })
+      .catch(() => {
+        // sin datos reales para esa ruta+mes -- no se inventa, se vacia.
+        if (!cancelado) puntosVentaSource.setData(RUTA_VACIA);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [rutaSeleccionada, mes, capasListas]);
 
   // Redibuja la ruta trazada cuando cambia el ESF filtrado o el día elegido
   // en el panel (DetalleRutaPanel). El recorrido real se pide al backend por
