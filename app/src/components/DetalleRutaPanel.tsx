@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { X, ChevronRight, ChevronDown, MapPin, TrendingUp, TrendingDown, LineChart } from "lucide-react";
-import { fetchRutero, fetchParadas, type DiaRutero, type ParadaDia } from "../api";
+import { fetchRutero, fetchParadas, SinDatosError, type DiaRutero, type ParadaDia } from "../api";
 import { MESES_DISPONIBLES } from "../data/datosEjemplo";
 import { GraficoRendimientoTrimestral } from "./GraficoRendimientoTrimestral";
 
@@ -71,7 +71,16 @@ export function DetalleRutaPanel({
         paradasCacheRef.current.set(fecha, p);
         setParadas(p);
       })
-      .catch((err) => setErrorApi(err.message))
+      .catch((err) => {
+        if (err instanceof SinDatosError) {
+          // Dia real sin rutero programado (ej. hubo venta real pero ningun
+          // punto agendado) — no es una falla de conexion, es un hueco real.
+          paradasCacheRef.current.set(fecha, []);
+          setParadas([]);
+          return;
+        }
+        setErrorApi(err.message);
+      })
       .finally(() => setParadasCargando(false));
   };
 
@@ -206,7 +215,13 @@ export function DetalleRutaPanel({
                             Detalle de paradas{paradas ? ` — ${paradas.length} puntos` : ""}
                           </div>
                           {paradasCargando && <div className="text-xs text-gray-400 px-2 py-3">Cargando paradas…</div>}
-                          {!paradasCargando && paradas && (
+                          {!paradasCargando && paradas?.length === 0 && (
+                            <div className="text-xs text-gray-400 px-2 py-3">
+                              Sin rutero programado para este día (la venta real puede venir de un pedido fuera de la
+                              visita agendada).
+                            </div>
+                          )}
+                          {!paradasCargando && paradas && paradas.length > 0 && (
                             <div className="max-h-72 overflow-y-auto rounded border border-gray-100">
                               <table className="w-full text-xs border-collapse">
                                 <thead className="sticky top-0 bg-gray-50 text-gray-400">

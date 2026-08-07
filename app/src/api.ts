@@ -41,8 +41,16 @@ export type ParadaDia = {
   ultimaVisita: string | null;
 };
 
+// Un 404 significa "esta consulta puntual no tiene datos" (ej. un día real
+// sin rutero programado) — no que el backend esté caído. Los llamadores que
+// esperan huecos reales (paradas, recorrido) distinguen esto de una falla de
+// conexión real con instanceof SinDatosError, para no mostrar el banner de
+// "¿está corriendo el backend?" ante algo que es un estado válido.
+export class SinDatosError extends Error {}
+
 async function obtener<T>(ruta: string): Promise<T> {
   const r = await fetch(`${API_BASE}${ruta}`);
+  if (r.status === 404) throw new SinDatosError(`${ruta} respondió 404`);
   if (!r.ok) throw new Error(`${ruta} respondió ${r.status} — ¿está corriendo el backend? (cd app/api && uvicorn index:app --reload --port 8000)`);
   return r.json();
 }
