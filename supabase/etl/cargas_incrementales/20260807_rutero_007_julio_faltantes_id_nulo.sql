@@ -21,11 +21,16 @@
 --
 -- Sin coordenadas: el archivo (formato SGI legacy) no trae LATITUD/LONGITUD
 -- propia, y el maestro nacional de coordenadas esta indexado por 'ID PUNTO
--- VENTA' -- exactamente el dato que estas filas no tienen. No hay forma de
--- geocodificar estos 121 clientes con lo disponible; quedan con
+-- VENTA' -- exactamente el dato que estas filas no tienen. quedan con
 -- coordenadas = NULL (no se inventa un valor). No apareceran como puntos en el
 -- mapa hasta que se consiga una coordenada real, pero SI cuentan correctamente
 -- en 'programados' del detalle de ruta.
+--
+-- CORRECCION (2026-08-07): la conclusion de arriba ("no hay forma de
+-- geocodificar estos 121 clientes con lo disponible") fue prematura -- nunca
+-- se probo cruzar el maestro por NOMBRE en vez de por ID. Ver
+-- 20260807_coordenadas_007_julio_por_nombre.sql: 121/121 resolvieron sin
+-- ambiguedad. Estos clientes SI tienen coordenada real hoy.
 --
 -- PII fuera de git (Ley 1581, ver .gitignore): los 121 clientes nuevos se
 -- insertaron con nombre/direccion/NIT reales tomados directo del Excel fuente;
