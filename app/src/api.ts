@@ -15,18 +15,6 @@ export type Recorrido = {
   fecha: string;
   puntos: { cliente_id: number; orden_visita: number }[];
 };
-export type VentaPorRuta = {
-  codigo_ruta: string;
-  pdv_activos: number;
-  valor_total: number;
-  clientes_con_venta: number;
-};
-export type VentasResumen = {
-  mes: string;
-  totalMes: number;
-  tendenciaPct: number | null;
-  serieDiaria: { fecha: string; valor: number }[];
-};
 export type DiaRutero = {
   fecha: string;
   mes: string;
@@ -46,9 +34,12 @@ export type ClienteResumen = {
   direccion: string | null;
   zona: string | null;
   codigo_ruta: string | null;
+  primera_visita: string | null;
   ultima_visita: string | null;
   ultima_compra: string | null;
   monto_ultima_compra: number | null;
+  visitas_sin_venta: number;
+  meses_consecutivos_comprando: number;
 };
 export type ProductoCompra = { producto: string; marca: string | null; cantidad: number; valor: number | null };
 export type ClienteDetalle = ClienteResumen & {
@@ -87,10 +78,6 @@ export const fetchRecorrido = (codigoRuta: string, fecha?: string, mes?: string)
       : "";
   return obtener<Recorrido>(`/api/rutas/${encodeURIComponent(codigoRuta)}/recorrido${query}`);
 };
-export const fetchVentasPorRuta = (mes: string) =>
-  obtener<VentaPorRuta[]>(`/api/ventas/por-ruta?mes=${encodeURIComponent(mes)}`);
-export const fetchVentasResumen = (mes: string) =>
-  obtener<VentasResumen>(`/api/ventas/resumen?mes=${encodeURIComponent(mes)}`);
 export const fetchRutero = (codigoRuta: string) =>
   obtener<DiaRutero[]>(`/api/rutas/${encodeURIComponent(codigoRuta)}/rutero`);
 export const fetchParadas = (codigoRuta: string, fecha: string) =>

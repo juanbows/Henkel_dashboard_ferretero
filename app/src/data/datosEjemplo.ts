@@ -5,13 +5,6 @@
 
 export const REGIONES = ["CENTRO"] as const;
 
-// Único campo de HECHOS_REALES que sigue en uso — el resto (totales, rutas
-// activas, puntos sin geocodificar) ahora viene en vivo del backend
-// (CoverageView, vía app/src/api.ts), no de esta constante.
-export const HECHOS_REALES = {
-  cuotaMensualDisponible: false,
-};
-
 // Meses reales con rutero cargado (rutas_puntos.fecha_ejecucion: feb-jul 2026,
 // verificado en vivo — las 6 rutas cubren ese mismo rango). ventas.fecha_pedido
 // tiene historia mucho más larga (desde 2024), pero el filtro se acota a este
