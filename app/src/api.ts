@@ -40,6 +40,21 @@ export type ParadaDia = {
   nombre: string;
   ultimaVisita: string | null;
 };
+export type ClienteResumen = {
+  cliente_id: number;
+  nombre: string;
+  direccion: string | null;
+  zona: string | null;
+  codigo_ruta: string | null;
+  ultima_visita: string | null;
+  ultima_compra: string | null;
+  monto_ultima_compra: number | null;
+};
+export type ProductoCompra = { producto: string; marca: string | null; cantidad: number; valor: number | null };
+export type ClienteDetalle = ClienteResumen & {
+  productosUltimaCompra: ProductoCompra[];
+  serieMensual: { mes: string; valor_total: number }[];
+};
 
 // Un 404 significa "esta consulta puntual no tiene datos" (ej. un día real
 // sin rutero programado) — no que el backend esté caído. Los llamadores que
@@ -80,3 +95,7 @@ export const fetchRutero = (codigoRuta: string) =>
   obtener<DiaRutero[]>(`/api/rutas/${encodeURIComponent(codigoRuta)}/rutero`);
 export const fetchParadas = (codigoRuta: string, fecha: string) =>
   obtener<ParadaDia[]>(`/api/rutas/${encodeURIComponent(codigoRuta)}/paradas?fecha=${encodeURIComponent(fecha)}`);
+export const fetchClientes = (ruta: string, mes: string) =>
+  obtener<ClienteResumen[]>(`/api/clientes?ruta=${encodeURIComponent(ruta)}&mes=${encodeURIComponent(mes)}`);
+export const fetchClienteDetalle = (clienteId: number) =>
+  obtener<ClienteDetalle>(`/api/clientes/${clienteId}/detalle`);

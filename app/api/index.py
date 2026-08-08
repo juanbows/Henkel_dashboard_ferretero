@@ -336,6 +336,82 @@ def rutero_de_ruta(codigo_ruta: str):
     ]
 
 
+@app.get("/api/clientes")
+def listar_clientes(
+    ruta: str | None = Query(default=None, description="Filtra por codigo_ruta"),
+    mes: str | None = Query(default=None, description="YYYY-MM; solo tiene efecto junto con ruta"),
+):
+    """Lista de clientes (tiendas) con su ultima visita y ultima compra reales
+    (v_clientes_resumen), para el drill-down de 'Ventas por ruta'.
+
+    Sin filtro: todos los clientes activos. Con `ruta` + `mes`: solo los que
+    tuvieron rutero real en esa ruta+mes (mismo criterio que v_puntos_venta_ruta_mes,
+    ver ese endpoint) -- el codigo_ruta de v_clientes_resumen es la asignacion
+    MAS RECIENTE de todos los tiempos, no sirve para filtrar por mes puntual.
+    """
+    if ruta and mes:
+        pertenecen = (
+            supabase.table("v_puntos_venta_ruta_mes")
+            .select("cliente_id")
+            .eq("codigo_ruta", ruta)
+            .eq("mes", f"{mes}-01")
+            .execute()
+            .data
+        )
+        ids = [p["cliente_id"] for p in pertenecen]
+        if not ids:
+            return []
+        filas = _fetch_todas_las_filas(
+            lambda: supabase.table("v_clientes_resumen").select("*").in_("cliente_id", ids)
+        )
+    else:
+        def query():
+            q = supabase.table("v_clientes_resumen").select("*")
+            return q.eq("codigo_ruta", ruta) if ruta else q
+
+        filas = _fetch_todas_las_filas(query)
+
+    return filas
+
+
+@app.get("/api/clientes/{cliente_id}/detalle")
+def detalle_cliente(cliente_id: int):
+    """Detalle real de una tienda: ultima visita, ultima compra + monto,
+    productos de esa ultima compra, y serie mensual de venta (para el
+    grafico simple del panel). cliente_id no resuelve para ~21% de las filas
+    de ventas (cruce por NIT, ver docs/hallazgos-visitas-sgi.md) -- para esas
+    tiendas, ultima_compra/monto/productos pueden salir vacios aunque la
+    tienda si haya comprado, si esa compra puntual no resolvio a este cliente.
+    """
+    resumen = supabase.table("v_clientes_resumen").select("*").eq("cliente_id", cliente_id).execute().data
+    if not resumen:
+        raise HTTPException(status_code=404, detail="Cliente no encontrado")
+    resumen = resumen[0]
+
+    productos = []
+    if resumen["ultima_compra"]:
+        productos = (
+            supabase.table("v_ventas_cliente_producto")
+            .select("producto,marca,cantidad,valor")
+            .eq("cliente_id", cliente_id)
+            .eq("fecha_pedido", resumen["ultima_compra"])
+            .order("valor", desc=True)
+            .execute()
+            .data
+        )
+
+    serie = (
+        supabase.table("v_ventas_cliente_mes")
+        .select("mes,valor_total")
+        .eq("cliente_id", cliente_id)
+        .order("mes")
+        .execute()
+        .data
+    )
+
+    return {**resumen, "productosUltimaCompra": productos, "serieMensual": serie}
+
+
 @app.get("/api/rutas/{codigo_ruta}/paradas")
 def paradas_de_ruta(codigo_ruta: str, fecha: str = Query(description="YYYY-MM-DD")):
     """Paradas reales de un dia (v_ruta_puntos_historial): orden de visita,
