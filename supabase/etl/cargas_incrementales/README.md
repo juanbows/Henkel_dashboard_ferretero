@@ -51,6 +51,17 @@ entrado a la tabla por esa causa). En ese caso:
    el `INSERT INTO rutas_puntos` que sí se comitea, para que el archivo commiteado no
    contenga PII en ningún punto (ni siquiera en un `where nit = '...'`).
 
+## Si es un archivo nuevo de Ventas que NO reemplaza al que ya se usa
+
+Antes de cruzar cualquier archivo de Ventas nuevo contra lo ya cargado, sumar sus
+montos por ruta+mes y comparar contra `v_ventas_ruta_mes` (ya validado). Si no cuadra
+ni de cerca (ver `20260810_fecha_entrega_ventas.sql`: un archivo nuevo sumaba 20x menos
+que lo ya validado, porque resultó ser pedidos gestionados casi todos sin entregar, no
+venta real) — **no reemplazar nada**. Puede seguir siendo útil para un campo puntual
+(ahí sí, fecha_entrega) sin tocar los montos ya verificados. Mismo criterio de fondo que
+llevó a abandonar `sell_out_referencia`: nunca asumir que una columna nueva es "la
+misma venta pero mejor" sin sumar y comparar primero.
+
 **Importante**: si en algún momento se corre el pipeline completo (una reconstrucción
 total intencional), estos inserts incrementales se pierden a menos que el Excel
 original de cada uno también esté presente en `Ruteros/CENTRO/` en ese momento.
