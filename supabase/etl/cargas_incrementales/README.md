@@ -62,6 +62,13 @@ venta real) — **no reemplazar nada**. Puede seguir siendo útil para un campo 
 llevó a abandonar `sell_out_referencia`: nunca asumir que una columna nueva es "la
 misma venta pero mejor" sin sumar y comparar primero.
 
+Si el cruce exacto (mismo NIT + mismo producto + mismo mes) deja mucha cobertura sin
+resolver, se puede aflojar a NIT + mes (sin exigir mismo producto) como segunda pasada
+— ver `20260810_fecha_entrega_ventas_flexible.sql`. Es una contrapartida real
+(precisión por línea de producto vs. cobertura) que el usuario debe aprobar
+explícitamente, no asumirla por defecto: el día que le toca a cada línea no siempre es
+el día exacto de esa venta puntual, es un día real confirmado de ese cliente ese mes.
+
 **Importante**: si en algún momento se corre el pipeline completo (una reconstrucción
 total intencional), estos inserts incrementales se pierden a menos que el Excel
 original de cada uno también esté presente en `Ruteros/CENTRO/` en ese momento.
