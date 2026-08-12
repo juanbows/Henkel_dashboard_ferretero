@@ -84,7 +84,12 @@ export function DetalleRutaPanel({
       .finally(() => setParadasCargando(false));
   };
 
-  const dias = historial.filter((d) => d.mes === mes);
+  // ventaTotal ya incluye pedidosGestionados (pedidos tomados, la mayoría
+  // todavía sin confirmación de entrega -- ver banner/callout más abajo).
+  // Se combinan acá, una sola vez, para que tabla/tarjetas/gráfico de
+  // tendencia y comparación "vs. últimas veces" usen todos el mismo número.
+  const historialCombinado = historial.map((d) => ({ ...d, ventaTotal: d.ventaTotal + d.pedidosGestionados }));
+  const dias = historialCombinado.filter((d) => d.mes === mes);
   const mesEtiqueta = MESES_DISPONIBLES.find((m) => m.valor === mes)?.etiqueta ?? mes;
 
   const totalProgramados = dias.reduce((acc, d) => acc + d.puntosProgramados, 0);
@@ -132,9 +137,9 @@ export function DetalleRutaPanel({
           <div className="mx-3 mb-3 flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
             <Clock size={14} className="text-amber-600 shrink-0 mt-0.5" />
             <p className="text-xs text-amber-800">
-              <strong className="font-semibold">{formatoCOP(totalPedidosGestionados)}</strong> en pedidos gestionados este mes,
-              marcados en la tabla con <Clock size={10} className="inline -mt-0.5" />. Son pedidos tomados, la mayoría todavía sin
-              confirmación de entrega — no están sumados a "Venta real del mes".
+              De la venta de este mes, <strong className="font-semibold">{formatoCOP(totalPedidosGestionados)}</strong> son
+              pedidos gestionados (marcados en la tabla con <Clock size={10} className="inline -mt-0.5" />), la mayoría todavía
+              sin confirmación de entrega.
             </p>
           </div>
         )}
@@ -161,8 +166,8 @@ export function DetalleRutaPanel({
                 const fecha = new Date(d.fecha + "T00:00:00");
                 const promedioPorCliente = d.clientesConVenta > 0 ? d.ventaTotal / d.clientesConVenta : 0;
                 const expandido = diaExpandido === d.fecha;
-                const idxEnHistorial = historial.findIndex((t) => t.fecha === d.fecha);
-                const ultimasVeces = idxEnHistorial > 0 ? historial.slice(Math.max(0, idxEnHistorial - 5), idxEnHistorial) : [];
+                const idxEnHistorial = historialCombinado.findIndex((t) => t.fecha === d.fecha);
+                const ultimasVeces = idxEnHistorial > 0 ? historialCombinado.slice(Math.max(0, idxEnHistorial - 5), idxEnHistorial) : [];
                 const promedioUltimasVeces = ultimasVeces.length
                   ? ultimasVeces.reduce((acc, t) => acc + t.ventaTotal, 0) / ultimasVeces.length
                   : 0;
@@ -207,7 +212,7 @@ export function DetalleRutaPanel({
                             )}
                           </div>
                           <div className="bg-white rounded-lg border border-gray-100 p-2 mb-2">
-                            <GraficoRendimientoTrimestral dias={historial} diaDestacado={d.fecha} />
+                            <GraficoRendimientoTrimestral dias={historialCombinado} diaDestacado={d.fecha} />
                           </div>
 
                           {ultimasVeces.length > 0 && (
@@ -228,8 +233,8 @@ export function DetalleRutaPanel({
                           {d.pedidosGestionados > 0 && (
                             <div className="flex items-center gap-1.5 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5 mb-3">
                               <Clock size={12} className="text-amber-600 shrink-0" />
-                              <strong className="font-semibold">{formatoCOP(d.pedidosGestionados)}</strong> en pedidos gestionados
-                              este día, sin confirmación de entrega — no incluidos en la venta real de arriba.
+                              De la venta de este día, <strong className="font-semibold">{formatoCOP(d.pedidosGestionados)}</strong> son
+                              pedidos gestionados, todavía sin confirmación de entrega.
                             </div>
                           )}
 
