@@ -302,10 +302,15 @@ def rutero_de_ruta(codigo_ruta: str):
     transaccion. La venta real vive en la tabla `ventas` (ruta_id 100%
     poblado, auditada fila por fila contra el Excel fuente real).
 
-    Se devuelve la union de fechas de ambas fuentes: un dia puede tener
+    Se devuelve la union de fechas de las 3 fuentes: un dia puede tener
     programacion sin venta ese dia exacto (o viceversa, si una venta real
     cae en una fecha sin rutero) -- se muestra 0 en la que falte, no se
     inventa.
+
+    pedidosGestionados es DISTINTO de ventaTotal: sale de v_pedidos_gestionados_diarios
+    (fuente GESTIONADO, VENTAS.xlsx) -- son pedidos, la mayoria todavia sin
+    confirmar entrega (ver commit 2026-08-12). Nunca se suma a ventaTotal
+    para no mostrar un pedido sin confirmar como si fuera venta real.
     """
     programados = (
         supabase.table("v_rutero_dia")
@@ -321,14 +326,24 @@ def rutero_de_ruta(codigo_ruta: str):
         .execute()
         .data
     )
+    pedidos_dia = (
+        supabase.table("v_pedidos_gestionados_diarios")
+        .select("fecha,valor_total")
+        .eq("codigo_ruta", codigo_ruta)
+        .execute()
+        .data
+    )
 
     por_fecha: dict[str, dict] = {}
     for f in programados:
-        por_fecha[f["fecha"]] = {"puntosProgramados": f["puntos_programados"], "ventaTotal": 0, "clientesConVenta": 0}
+        por_fecha[f["fecha"]] = {"puntosProgramados": f["puntos_programados"], "ventaTotal": 0, "clientesConVenta": 0, "pedidosGestionados": 0}
     for f in ventas_dia:
-        entrada = por_fecha.setdefault(f["fecha"], {"puntosProgramados": 0, "ventaTotal": 0, "clientesConVenta": 0})
+        entrada = por_fecha.setdefault(f["fecha"], {"puntosProgramados": 0, "ventaTotal": 0, "clientesConVenta": 0, "pedidosGestionados": 0})
         entrada["ventaTotal"] = f["valor_total"] or 0
         entrada["clientesConVenta"] = f["clientes_con_venta"] or 0
+    for f in pedidos_dia:
+        entrada = por_fecha.setdefault(f["fecha"], {"puntosProgramados": 0, "ventaTotal": 0, "clientesConVenta": 0, "pedidosGestionados": 0})
+        entrada["pedidosGestionados"] = f["valor_total"] or 0
 
     return [
         {"fecha": fecha, "mes": fecha[:7], **datos}

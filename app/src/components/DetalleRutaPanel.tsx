@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { X, ChevronRight, ChevronDown, MapPin, TrendingUp, TrendingDown, LineChart } from "lucide-react";
+import { X, ChevronRight, ChevronDown, MapPin, TrendingUp, TrendingDown, LineChart, Clock } from "lucide-react";
 import { fetchRutero, fetchParadas, SinDatosError, type DiaRutero, type ParadaDia } from "../api";
 import { MESES_DISPONIBLES } from "../data/datosEjemplo";
 import { GraficoRendimientoTrimestral } from "./GraficoRendimientoTrimestral";
@@ -90,6 +90,7 @@ export function DetalleRutaPanel({
   const totalProgramados = dias.reduce((acc, d) => acc + d.puntosProgramados, 0);
   const totalClientesConVenta = dias.reduce((acc, d) => acc + d.clientesConVenta, 0);
   const totalVenta = dias.reduce((acc, d) => acc + d.ventaTotal, 0);
+  const totalPedidosGestionados = dias.reduce((acc, d) => acc + d.pedidosGestionados, 0);
 
   return (
     <div className="w-[38rem] bg-white border-l border-gray-200 shadow-lg shrink-0 flex flex-col z-10">
@@ -126,6 +127,17 @@ export function DetalleRutaPanel({
             <div className="brand-font font-bold text-base">{formatoCOP(totalVenta)}</div>
           </div>
         </div>
+
+        {totalPedidosGestionados > 0 && (
+          <div className="mx-3 mb-3 flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            <Clock size={14} className="text-amber-600 shrink-0 mt-0.5" />
+            <p className="text-xs text-amber-800">
+              <strong className="font-semibold">{formatoCOP(totalPedidosGestionados)}</strong> en pedidos gestionados este mes,
+              marcados en la tabla con <Clock size={10} className="inline -mt-0.5" />. Son pedidos tomados, la mayoría todavía sin
+              confirmación de entrega — no están sumados a "Venta real del mes".
+            </p>
+          </div>
+        )}
 
         {dias.length === 0 && !errorApi && (
           <div className="p-4 text-sm text-gray-400 text-center">
@@ -166,6 +178,9 @@ export function DetalleRutaPanel({
                       <td className="px-4 py-2 text-gray-700 flex items-center gap-1">
                         {expandido ? <ChevronDown size={12} className="text-gray-400" /> : <ChevronRight size={12} className="text-gray-400" />}
                         {nombresDia[fecha.getDay()]} {fecha.getDate()}
+                        {d.pedidosGestionados > 0 && (
+                          <Clock size={11} className="text-amber-500 shrink-0" aria-label="Tiene pedidos gestionados sin confirmar" />
+                        )}
                       </td>
                       <td className="px-2 py-2 text-right text-gray-600">{d.puntosProgramados || "—"}</td>
                       <td className="px-2 py-2 text-right text-gray-600">{d.clientesConVenta}</td>
@@ -207,6 +222,14 @@ export function DetalleRutaPanel({
                                 <div className="text-[10px] text-brand-aqua font-medium">{formatoFechaCorta(d.fecha)} (hoy)</div>
                                 <div className="text-[11px] font-semibold text-gray-800">{formatoCOP(d.ventaTotal)}</div>
                               </div>
+                            </div>
+                          )}
+
+                          {d.pedidosGestionados > 0 && (
+                            <div className="flex items-center gap-1.5 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5 mb-3">
+                              <Clock size={12} className="text-amber-600 shrink-0" />
+                              <strong className="font-semibold">{formatoCOP(d.pedidosGestionados)}</strong> en pedidos gestionados
+                              este día, sin confirmación de entrega — no incluidos en la venta real de arriba.
                             </div>
                           )}
 

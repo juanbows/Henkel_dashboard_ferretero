@@ -69,6 +69,31 @@ resolver, se puede aflojar a NIT + mes (sin exigir mismo producto) como segunda 
 explícitamente, no asumirla por defecto: el día que le toca a cada línea no siempre es
 el día exacto de esa venta puntual, es un día real confirmado de ese cliente ese mes.
 
+## Si el usuario pide cargar igual una fuente que no es venta confirmada
+
+Pasó con la cola del 24-31 de julio: `VENTAS.xlsx` es lo único que tiene esas fechas
+(`sell out.xlsx` corta en seco el 23), pero 97% de esas filas están `SIN ENTREGAR`. El
+usuario, ya informado del riesgo, pidió cargarlas igual para verlas en la web — pero
+**nunca mezcladas con venta real**. Patrón usado (ver `20260812_ventas_gestionadas_julio.sql`):
+
+1. `ventas.fuente` ya tiene un valor `'GESTIONADO'` previsto en el CHECK constraint desde
+   el esquema inicial — úsalo en vez de `'SELL_OUT'` para estas filas.
+2. Blindar las vistas de "venta real" existentes con `where fuente = 'SELL_OUT'` **antes**
+   de insertar nada (ver `20260812_filtra_venta_real_a_solo_sell_out.sql`) — si no, la
+   suma de estas filas se cuela en silencio en Cobertura/Ventas por ruta. Buscar todas las
+   vistas que tocan `ventas` con `select viewname from pg_views where definition ilike
+   '%ventas%'` — no confiar en grep sobre las migraciones, `create or replace view` deja
+   versiones viejas sin filtro dando vueltas en el historial de archivos.
+3. Crear una vista/endpoint aparte para esta fuente (`v_pedidos_gestionados_diarios`) y
+   mostrarla en el frontend claramente separada y etiquetada (banner + ícono), nunca
+   sumada a la cifra de venta real.
+4. Si el código de producto del archivo nuevo viene truncado/genérico (un mismo código
+   cubre varios productos reales — pasó acá: `producto_id` es `not null` en el esquema y
+   no se puede resolver para la mayoría de las filas), no fuerces un match falso.
+   Relajar `producto_id` a nullable (mismo criterio que `cliente_id`) y agregar una
+   columna de texto libre para no perder el nombre real del producto es mejor que
+   inventar un enlace al catálogo.
+
 **Importante**: si en algún momento se corre el pipeline completo (una reconstrucción
 total intencional), estos inserts incrementales se pierden a menos que el Excel
 original de cada uno también esté presente en `Ruteros/CENTRO/` en ese momento.

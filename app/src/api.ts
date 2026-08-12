@@ -19,8 +19,9 @@ export type DiaRutero = {
   fecha: string;
   mes: string;
   puntosProgramados: number; // real, de rutas_puntos (agenda)
-  ventaTotal: number; // real, de la tabla ventas por ruta+fecha_pedido
+  ventaTotal: number; // real, de la tabla ventas (fuente SELL_OUT) por ruta+fecha_pedido
   clientesConVenta: number; // real, clientes distintos con venta ese día
+  pedidosGestionados: number; // pedidos (fuente GESTIONADO) -- NO es venta confirmada, ver DetalleRutaPanel
 };
 export type ParadaDia = {
   orden: number;
