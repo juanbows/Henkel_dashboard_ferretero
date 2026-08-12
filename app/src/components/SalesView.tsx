@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Search, MapPin, AlertTriangle, Flame, Calendar, ShoppingCart, ChevronRight, ChevronDown, Package } from "lucide-react";
+import { Search, MapPin, AlertTriangle, Flame, Calendar, ShoppingCart, ChevronRight, ChevronDown, Package, Undo2 } from "lucide-react";
 import {
   fetchRutas,
   fetchClientes,
@@ -39,6 +39,18 @@ function AlertaTienda({ cliente }: { cliente: ClienteResumen }) {
     );
   }
   return <span className="text-gray-300">—</span>;
+}
+
+// Monto negativo = devolución / nota crédito real (verificado contra el
+// Excel fuente: son reversiones exactas de una compra anterior, mismo
+// producto y cantidad en signo contrario) -- no un error de carga. Se marca
+// para que no se confunda con una venta normal.
+function EtiquetaDevolucion() {
+  return (
+    <span className="inline-flex items-center gap-1 bg-brand-red/10 text-brand-red text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap">
+      <Undo2 size={10} /> Devolución
+    </span>
+  );
 }
 
 export function SalesView({ mes }: { mes: string }) {
@@ -190,8 +202,17 @@ export function SalesView({ mes }: { mes: string }) {
                           <td className="px-2 py-3 text-gray-500 whitespace-nowrap">
                             {c.ultima_compra ? formatoFechaCorta(c.ultima_compra) : <span className="text-gray-300 italic">sin atribuir</span>}
                           </td>
-                          <td className="px-2 py-3 text-right font-semibold text-gray-800 whitespace-nowrap">
-                            {c.monto_ultima_compra != null ? formatoCOP(c.monto_ultima_compra) : "—"}
+                          <td className="px-2 py-3 text-right whitespace-nowrap">
+                            {c.monto_ultima_compra != null ? (
+                              <div className="flex items-center justify-end gap-1.5">
+                                {c.monto_ultima_compra < 0 && <EtiquetaDevolucion />}
+                                <span className={`font-semibold ${c.monto_ultima_compra < 0 ? "text-brand-red" : "text-gray-800"}`}>
+                                  {formatoCOP(c.monto_ultima_compra)}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="font-semibold text-gray-800">—</span>
+                            )}
                           </td>
                           <td className="px-2 py-3 pr-4">
                             <AlertaTienda cliente={c} />
@@ -228,8 +249,17 @@ export function SalesView({ mes }: { mes: string }) {
                                           {detalle.ultima_compra ? formatoFechaLarga(detalle.ultima_compra) : "Sin compra atribuible"}
                                         </div>
                                         {detalle.ultima_compra && (
-                                          <div className="text-xs text-brand-aqua font-medium mt-0.5">
-                                            {detalle.monto_ultima_compra != null ? formatoCOP(detalle.monto_ultima_compra) : "Monto no disponible"}
+                                          <div className="flex items-center gap-1.5 mt-0.5">
+                                            <span
+                                              className={`text-xs font-medium ${
+                                                detalle.monto_ultima_compra != null && detalle.monto_ultima_compra < 0
+                                                  ? "text-brand-red"
+                                                  : "text-brand-aqua"
+                                              }`}
+                                            >
+                                              {detalle.monto_ultima_compra != null ? formatoCOP(detalle.monto_ultima_compra) : "Monto no disponible"}
+                                            </span>
+                                            {detalle.monto_ultima_compra != null && detalle.monto_ultima_compra < 0 && <EtiquetaDevolucion />}
                                           </div>
                                         )}
                                       </div>
@@ -241,25 +271,31 @@ export function SalesView({ mes }: { mes: string }) {
                                       <div className="text-xs text-gray-400">Sin productos atribuibles a esta tienda.</div>
                                     )}
                                     <div className="flex flex-col gap-2">
-                                      {detalle.productosUltimaCompra.map((p, i) => (
-                                        <div key={`${p.producto}-${i}`}>
-                                          <div className="flex justify-between items-baseline text-xs mb-1">
-                                            <span className="text-gray-700 font-medium truncate pr-2">
-                                              {p.producto} {p.marca && <span className="text-gray-400">· {p.marca}</span>}
-                                            </span>
-                                            <span className="text-gray-900 font-semibold shrink-0">{p.valor != null ? formatoCOP(p.valor) : "N/D"}</span>
+                                      {detalle.productosUltimaCompra.map((p, i) => {
+                                        const esDevolucion = p.valor != null && p.valor < 0;
+                                        return (
+                                          <div key={`${p.producto}-${i}`}>
+                                            <div className="flex justify-between items-baseline text-xs mb-1">
+                                              <span className="text-gray-700 font-medium truncate pr-2 flex items-center gap-1.5">
+                                                {p.producto} {p.marca && <span className="text-gray-400">· {p.marca}</span>}
+                                                {esDevolucion && <EtiquetaDevolucion />}
+                                              </span>
+                                              <span className={`font-semibold shrink-0 ${esDevolucion ? "text-brand-red" : "text-gray-900"}`}>
+                                                {p.valor != null ? formatoCOP(p.valor) : "N/D"}
+                                              </span>
+                                            </div>
+                                            <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                                              <div
+                                                className={`h-full rounded-full ${esDevolucion ? "bg-brand-red" : "bg-brand-aqua"}`}
+                                                style={{
+                                                  width: `${Math.max(4, (Math.abs(p.valor ?? 0) / Math.max(1, ...detalle.productosUltimaCompra.map((x) => Math.abs(x.valor ?? 0)))) * 100)}%`,
+                                                }}
+                                              />
+                                            </div>
+                                            <div className="text-[10px] text-gray-400 mt-0.5">{Math.abs(p.cantidad)} unidades</div>
                                           </div>
-                                          <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                                            <div
-                                              className="h-full bg-brand-aqua rounded-full"
-                                              style={{
-                                                width: `${Math.max(4, ((p.valor ?? 0) / Math.max(1, ...detalle.productosUltimaCompra.map((x) => x.valor ?? 0))) * 100)}%`,
-                                              }}
-                                            />
-                                          </div>
-                                          <div className="text-[10px] text-gray-400 mt-0.5">{p.cantidad} unidades</div>
-                                        </div>
-                                      ))}
+                                        );
+                                      })}
                                     </div>
                                   </div>
                                   <div className="col-span-12 lg:col-span-7">
