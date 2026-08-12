@@ -1,23 +1,16 @@
-import { Calendar } from "lucide-react";
-
-export type Vista = "cobertura" | "ventas" | "alertas";
+export type Vista = "cobertura" | "ventas";
 
 const TABS: { id: Vista; etiqueta: string }[] = [
   { id: "cobertura", etiqueta: "Mapa de cobertura" },
   { id: "ventas", etiqueta: "Ventas por ruta" },
-  { id: "alertas", etiqueta: "Alertas" },
 ];
 
 export function Header({
   vistaActiva,
   onCambiarVista,
-  cantidadAlertas,
-  mesEtiqueta,
 }: {
   vistaActiva: Vista;
   onCambiarVista: (v: Vista) => void;
-  cantidadAlertas: number;
-  mesEtiqueta: string;
 }) {
   return (
     <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-6 shrink-0 z-20 shadow-sm">
@@ -37,11 +30,6 @@ export function Header({
               }`}
             >
               {tab.etiqueta}
-              {tab.id === "alertas" && cantidadAlertas > 0 && (
-                <span className="ml-2 bg-brand-red text-white text-xs px-1.5 py-0.5 rounded-full font-bold">
-                  {cantidadAlertas}
-                </span>
-              )}
             </button>
           ))}
         </nav>
@@ -50,13 +38,6 @@ export function Header({
         <div className="flex items-center gap-2 pr-4 border-r border-gray-200">
           <span className="text-[10px] uppercase tracking-wider text-gray-400">Ejecutado por</span>
           <img src="/eficacia-logo.png" alt="Eficacia" className="h-4 w-auto opacity-80" />
-        </div>
-        <div className="flex items-center gap-2 border border-gray-200 rounded-md px-3 py-1.5 bg-gray-50 text-sm capitalize">
-          <Calendar size={16} className="text-gray-500" />
-          <span>{mesEtiqueta}</span>
-        </div>
-        <div className="h-8 w-8 bg-brand-warm-grey rounded-full flex items-center justify-center font-bold text-gray-700">
-          A
         </div>
       </div>
     </header>
