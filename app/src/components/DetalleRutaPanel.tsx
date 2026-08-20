@@ -84,10 +84,11 @@ export function DetalleRutaPanel({
       .finally(() => setParadasCargando(false));
   };
 
-  // ventaTotal ya incluye pedidosGestionados (pedidos tomados, la mayoría
-  // todavía sin confirmación de entrega -- ver banner/callout más abajo).
-  // Se combinan acá, una sola vez, para que tabla/tarjetas/gráfico de
-  // tendencia y comparación "vs. últimas veces" usen todos el mismo número.
+  // ventaTotal ya incluye pedidosGestionados -- decisión explícita del
+  // usuario de asumirlos como entregados, sin importar su estado real en
+  // la fuente (ver banner/callout más abajo). Se combinan acá, una sola
+  // vez, para que tabla/tarjetas/gráfico de tendencia y comparación "vs.
+  // últimas veces" usen todos el mismo número.
   const historialCombinado = historial.map((d) => ({ ...d, ventaTotal: d.ventaTotal + d.pedidosGestionados }));
   const dias = historialCombinado.filter((d) => d.mes === mes);
   const mesEtiqueta = MESES_DISPONIBLES.find((m) => m.valor === mes)?.etiqueta ?? mes;
@@ -138,8 +139,7 @@ export function DetalleRutaPanel({
             <Clock size={14} className="text-amber-600 shrink-0 mt-0.5" />
             <p className="text-xs text-amber-800">
               De la venta de este mes, <strong className="font-semibold">{formatoCOP(totalPedidosGestionados)}</strong> son
-              pedidos gestionados (marcados en la tabla con <Clock size={10} className="inline -mt-0.5" />), la mayoría todavía
-              sin confirmación de entrega.
+              pedidos gestionados (marcados en la tabla con <Clock size={10} className="inline -mt-0.5" />).
             </p>
           </div>
         )}
@@ -234,7 +234,7 @@ export function DetalleRutaPanel({
                             <div className="flex items-center gap-1.5 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5 mb-3">
                               <Clock size={12} className="text-amber-600 shrink-0" />
                               De la venta de este día, <strong className="font-semibold">{formatoCOP(d.pedidosGestionados)}</strong> son
-                              pedidos gestionados, todavía sin confirmación de entrega.
+                              pedidos gestionados.
                             </div>
                           )}
 
