@@ -13,6 +13,15 @@ const formatoFechaCorta = (iso: string) => {
 
 const nombresDia = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
+// "YYYY-MM" que queda n meses antes de mesStr -- para acotar el gráfico de
+// tendencia a un trimestre reciente en vez de todo el histórico cargado
+// (que ya llega hasta 2024 y vuelve el eje X ilegible).
+function mesesAtras(mesStr: string, n: number): string {
+  const [anio, mes] = mesStr.split("-").map(Number);
+  const d = new Date(anio, mes - 1 - n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
 export function DetalleRutaPanel({
   esf,
   mes,
@@ -99,6 +108,13 @@ export function DetalleRutaPanel({
   const diasConVisita = historialCombinado.filter((d) => d.puntosProgramados > 0);
   const dias = historialCombinado.filter((d) => d.mes === mes);
   const mesEtiqueta = MESES_DISPONIBLES.find((m) => m.valor === mes)?.etiqueta ?? mes;
+
+  // El gráfico de tendencia muestra un trimestre (mes seleccionado + los 2
+  // anteriores), no todo el histórico cargado -- con años de historia el
+  // eje X se vuelve ilegible y el detalle reciente (lo que de verdad se
+  // quiere comparar) queda aplastado.
+  const mesInicioGrafico = mesesAtras(mes, 2);
+  const historialGrafico = historialCombinado.filter((d) => d.mes >= mesInicioGrafico && d.mes <= mes);
 
   const totalProgramados = dias.reduce((acc, d) => acc + d.puntosProgramados, 0);
   const totalClientesConVenta = dias.reduce((acc, d) => acc + d.clientesConVenta, 0);
@@ -204,7 +220,7 @@ export function DetalleRutaPanel({
                             )}
                           </div>
                           <div className="bg-white rounded-lg border border-gray-100 p-2 mb-2">
-                            <GraficoRendimientoTrimestral dias={historialCombinado} diaDestacado={d.fecha} />
+                            <GraficoRendimientoTrimestral dias={historialGrafico} diaDestacado={d.fecha} />
                           </div>
 
                           {ultimasVeces.length > 0 && (
