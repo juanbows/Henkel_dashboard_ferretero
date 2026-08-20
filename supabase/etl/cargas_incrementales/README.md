@@ -85,14 +85,39 @@ usuario, ya informado del riesgo, pidió cargarlas igual para verlas en la web �
    '%ventas%'` — no confiar en grep sobre las migraciones, `create or replace view` deja
    versiones viejas sin filtro dando vueltas en el historial de archivos.
 3. Crear una vista/endpoint aparte para esta fuente (`v_pedidos_gestionados_diarios`) y
-   mostrarla en el frontend claramente separada y etiquetada (banner + ícono), nunca
-   sumada a la cifra de venta real.
+   mostrarla en el frontend claramente separada y etiquetada (banner + ícono). Al
+   principio no se sumaba a la venta real (para no mezclar pedido con venta
+   confirmada); el usuario después pidió explícitamente sumarla igual (commit
+   `e74784b`) — el dato sigue guardado aparte (`fuente = 'GESTIONADO'`) por si se
+   necesita desagregar, pero la UI ya lo combina en "Venta real del mes".
 4. Si el código de producto del archivo nuevo viene truncado/genérico (un mismo código
    cubre varios productos reales — pasó acá: `producto_id` es `not null` en el esquema y
    no se puede resolver para la mayoría de las filas), no fuerces un match falso.
    Relajar `producto_id` a nullable (mismo criterio que `cliente_id`) y agregar una
    columna de texto libre para no perder el nombre real del producto es mejor que
    inventar un enlace al catálogo.
+
+## Si llega una versión más nueva/completa del mismo archivo GESTIONADO
+
+Pasó el 19 de agosto: un `VENTAS.xlsx` nuevo (mismo esquema, más filas, `FECHA DE
+ENTREGA` ahora 100% poblada) con meses que ya se habían cargado parcialmente. Antes de
+insertar nada:
+
+1. Verificar si el rango ya cargado (ej. 24-31 de julio) viene **idéntico** en el
+   archivo nuevo (mismas 180 filas, mismo estado, mismo monto) — si es así, excluirlo
+   por rango de fecha en vez de intentar deduplicar fila por fila.
+2. A más escala (varios meses/rutas juntos en vez de una sola cola), la resolución de
+   `producto_id` mejora sola — más códigos distintos diluyen el efecto de los
+   truncados/genéricos (ver `20260819_ventas_gestionadas_completo.sql`: pasó de 23% a
+   90% resuelto). No asumas que la tasa de resolución de una carga chica predice la de
+   una carga grande.
+3. Si el usuario dice explícitamente que el estado del pedido (entregado/pendiente) no
+   importa, no filtrar por `ESTADO DEL PEDIDO`/`ESTADO DEL PRODUCTO` — cargar todo con
+   `fuente = 'GESTIONADO'` iaual. Sí vale la pena mostrarle antes una tabla ruta×mes con
+   "venta real" vs. "pedidos" combinados, porque en rutas donde el total de pedidos ya
+   anda cerca del de venta real (ver hallazgo `ESF-D-012` ~95-99%), sumarlos casi
+   duplica la cifra que se muestra — mejor que lo vea con números concretos antes de
+   confirmar que sí quiere cargar todo.
 
 **Importante**: si en algún momento se corre el pipeline completo (una reconstrucción
 total intencional), estos inserts incrementales se pierden a menos que el Excel

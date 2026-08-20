@@ -4,6 +4,10 @@ Ventas/
 sgi (con coordenadas)/
 sgi/
 coordenadas/
+# Mismo dato real, a veces cae suelto en la raíz en vez de en Ventas/ (ej.
+# VENTAS.xlsx del 19 de agosto) — cubrir el nombre de archivo donde sea.
+/VENTAS.xlsx
+/*.xlsx
 
 # Seed data generado (mismos datos reales de clientes/NIT/ventas, ya
 # transformados pero igual de sensibles) — se regenera con
