@@ -91,6 +91,12 @@ export function DetalleRutaPanel({
   // gráfico de tendencia y comparación "vs. últimas veces" usen todos el
   // mismo número.
   const historialCombinado = historial.map((d) => ({ ...d, ventaTotal: d.ventaTotal + d.pedidosGestionados }));
+  // "vs. últimas veces" compara el rendimiento de ESTA ruta contra sus
+  // propias visitas reales anteriores (puntosProgramados > 0) -- no contra
+  // cualquier día con datos, que puede incluir días sin visita programada
+  // (venta extra-ruta) y diluye la comparación con algo que no es "la
+  // misma ruta ejecutándose otra vez".
+  const diasConVisita = historialCombinado.filter((d) => d.puntosProgramados > 0);
   const dias = historialCombinado.filter((d) => d.mes === mes);
   const mesEtiqueta = MESES_DISPONIBLES.find((m) => m.valor === mes)?.etiqueta ?? mes;
 
@@ -156,8 +162,7 @@ export function DetalleRutaPanel({
                 const fecha = new Date(d.fecha + "T00:00:00");
                 const promedioPorCliente = d.clientesConVenta > 0 ? d.ventaTotal / d.clientesConVenta : 0;
                 const expandido = diaExpandido === d.fecha;
-                const idxEnHistorial = historialCombinado.findIndex((t) => t.fecha === d.fecha);
-                const ultimasVeces = idxEnHistorial > 0 ? historialCombinado.slice(Math.max(0, idxEnHistorial - 5), idxEnHistorial) : [];
+                const ultimasVeces = diasConVisita.filter((t) => t.fecha < d.fecha).slice(-5);
                 const promedioUltimasVeces = ultimasVeces.length
                   ? ultimasVeces.reduce((acc, t) => acc + t.ventaTotal, 0) / ultimasVeces.length
                   : 0;
