@@ -165,15 +165,20 @@ export function MapView({
           });
         });
 
-        // Punto individual: popup con datos reales.
+        // Punto individual: popup con datos reales + link a Google Maps con
+        // la coordenada exacta del punto (mas confiable que buscar por texto
+        // de direccion, que puede venir mal formateado).
         mapa.on("click", "puntos-individuales", (e) => {
           const f = e.features?.[0];
           if (!f) return;
           const p = f.properties as PropiedadesPunto;
+          const [lon, lat] = (f.geometry as GeoJSON.Point).coordinates as [number, number];
+          const urlMaps = `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
           new maplibregl.Popup({ offset: 12 })
-            .setLngLat((f.geometry as GeoJSON.Point).coordinates as [number, number])
+            .setLngLat([lon, lat])
             .setHTML(
-              `<strong>${p.nombre}</strong><br/>${p.direccion ?? ""}<br/><span style="color:#6E767C">${p.zona ?? ""} · ${p.codigo_ruta ?? "sin ruta"}</span>`,
+              `<strong>${p.nombre}</strong><br/>${p.direccion ?? ""}<br/><span style="color:#6E767C">${p.zona ?? ""} · ${p.codigo_ruta ?? "sin ruta"}</span>` +
+                `<br/><a href="${urlMaps}" target="_blank" rel="noopener noreferrer" style="color:#005FBE;font-weight:600">Abrir en Google Maps →</a>`,
             )
             .addTo(mapa);
         });
