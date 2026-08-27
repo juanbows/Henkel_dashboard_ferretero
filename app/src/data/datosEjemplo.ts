@@ -2,12 +2,15 @@
 
 export const REGIONES = ["CENTRO"] as const;
 
-// Meses reales con rutero cargado (rutas_puntos.fecha_ejecucion: feb-jul 2026,
+// Meses reales con rutero cargado (rutas_puntos.fecha_ejecucion: feb-ago 2026,
 // verificado en vivo — las 6 rutas cubren ese mismo rango). ventas.fecha_pedido
 // tiene historia mucho más larga (desde 2024), pero el filtro se acota a este
 // rango para que Ventas por ruta y el detalle día a día de cada ruta (que sí
 // depende de rutas_puntos) muestren siempre algo real juntos, no una mitad
-// vacía. Si se carga más historia de Ruteros, extender este rango.
+// vacía. Agosto todavía no tiene venta SELL_OUT confirmada (sell out.xlsx no
+// llega hasta ahí) — "Clientes con venta" sale en 0 ese mes, pero Programados
+// y Venta real (de pedidos gestionados) ya son reales. Si se carga más
+// historia de Ruteros, extender este rango.
 const nombresMes = [
   "enero", "febrero", "marzo", "abril", "mayo", "junio",
   "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
@@ -15,7 +18,7 @@ const nombresMes = [
 
 function generarMesesDisponibles(): { valor: string; etiqueta: string }[] {
   const meses: { valor: string; etiqueta: string }[] = [];
-  for (let mes = 2; mes <= 7; mes++) {
+  for (let mes = 2; mes <= 8; mes++) {
     meses.push({ valor: `2026-${String(mes).padStart(2, "0")}`, etiqueta: `${nombresMes[mes - 1]} 2026` });
   }
   return meses.reverse(); // más reciente primero
