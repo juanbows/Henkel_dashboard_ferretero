@@ -39,9 +39,16 @@ columna de identificador propio en el Excel fuente (ver
 entrado a la tabla por esa causa). En ese caso:
 
 1. Verificar contra Supabase que ninguno de los NIT nuevos ya exista en `clientes`
-   (evita duplicar el mismo cliente con dos `cliente_id`).
-2. Crear zonas nuevas si el Excel trae `COD ZONA` que todavía no está en la tabla
-   `zonas`.
+   (evita duplicar el mismo cliente con dos `cliente_id`). Esto no es opcional ni cuando
+   el punto "no resuelve por id_punto_sgi": SGI reasigna esos IDs de un mes a otro (ver
+   `20260827_rutero_agosto_completo.sql`, 62 de 199 puntos "nuevos" por ID en realidad
+   ya eran clientes existentes bajo un NIT idéntico con otro id_punto_sgi) — resolver
+   primero por NIT contra `clientes` y solo crear cliente nuevo para los que de verdad
+   no aparecen por ninguna de las dos llaves.
+2. Crear zonas nuevas si el Excel trae `COD ZONA` (o solo `ZONA` por nombre, en archivos
+   sin código) que todavía no está en la tabla `zonas`. Si el nombre de zona es ambiguo
+   (el mismo nombre con varios `codigo_zona`/`zona_id`, ej. "CUNDINAMARCA"), no lo
+   asignes a ciegas — deja `zona_id` en NULL para esos clientes en vez de adivinar cuál.
 3. Ejecutar el `INSERT INTO clientes (...)` con nombre/dirección/NIT reales — pero
    **ese insert no se comitea**, por la misma razón que `supabase/seed/*.csv` está en
    `.gitignore` (Ley 1581, ver comentario en `.gitignore`). Corre una sola vez contra
