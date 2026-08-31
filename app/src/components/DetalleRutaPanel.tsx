@@ -93,20 +93,19 @@ export function DetalleRutaPanel({
       .finally(() => setParadasCargando(false));
   };
 
-  // ventaTotal ya incluye pedidosGestionados -- decisión explícita del
-  // usuario de asumirlos como entregados, sin importar su estado real en
-  // la fuente, y de mostrarlos igual que cualquier otra venta (sin marca
-  // visual aparte). Se combinan acá, una sola vez, para que tabla/tarjetas/
-  // gráfico de tendencia y comparación "vs. últimas veces" usen todos el
-  // mismo número.
-  const historialCombinado = historial.map((d) => ({ ...d, ventaTotal: d.ventaTotal + d.pedidosGestionados }));
+  // ventaTotal es SOLO fuente SELL_OUT (venta confirmada) -- pedidosGestionados
+  // NO se suma: se verificó que una porción real de los pedidos gestionados
+  // (hasta 60% en algunos meses) es la MISMA venta que ya está en SELL_OUT,
+  // solo capturada por otro archivo/pipeline (mismo cliente+producto+cantidad,
+  // otro día). Sumarlos duplicaba plata real. Ver hallazgo 2026-08-27.
+  //
   // "vs. últimas veces" compara el rendimiento de ESTA ruta contra sus
   // propias visitas reales anteriores (puntosProgramados > 0) -- no contra
   // cualquier día con datos, que puede incluir días sin visita programada
   // (venta extra-ruta) y diluye la comparación con algo que no es "la
   // misma ruta ejecutándose otra vez".
-  const diasConVisita = historialCombinado.filter((d) => d.puntosProgramados > 0);
-  const dias = historialCombinado.filter((d) => d.mes === mes);
+  const diasConVisita = historial.filter((d) => d.puntosProgramados > 0);
+  const dias = historial.filter((d) => d.mes === mes);
   const mesEtiqueta = MESES_DISPONIBLES.find((m) => m.valor === mes)?.etiqueta ?? mes;
 
   // El gráfico de tendencia muestra un trimestre (mes seleccionado + los 2
@@ -114,7 +113,7 @@ export function DetalleRutaPanel({
   // eje X se vuelve ilegible y el detalle reciente (lo que de verdad se
   // quiere comparar) queda aplastado.
   const mesInicioGrafico = mesesAtras(mes, 2);
-  const historialGrafico = historialCombinado.filter((d) => d.mes >= mesInicioGrafico && d.mes <= mes);
+  const historialGrafico = historial.filter((d) => d.mes >= mesInicioGrafico && d.mes <= mes);
 
   const totalProgramados = dias.reduce((acc, d) => acc + d.puntosProgramados, 0);
   const totalClientesConVenta = dias.reduce((acc, d) => acc + d.clientesConVenta, 0);
