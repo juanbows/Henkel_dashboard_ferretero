@@ -1,26 +1,16 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { X, ChevronRight, ChevronDown, MapPin, TrendingUp, TrendingDown, LineChart } from "lucide-react";
-import { fetchRutero, fetchParadas, SinDatosError, type DiaRutero, type ParadaDia } from "../api";
+import { X, ChevronRight, ChevronDown, MapPin, TrendingUp, TrendingDown } from "lucide-react";
+import { fetchRutero, fetchParadas, SinDatosError, type DiaRutero, type ParadasDelDia } from "../api";
 import { MESES_DISPONIBLES } from "../data/datosEjemplo";
-import { GraficoRendimientoTrimestral } from "./GraficoRendimientoTrimestral";
 
 const formatoCOP = (n: number) => `$${Math.round(n).toLocaleString("es-CO")}`;
 
-const formatoFechaCorta = (iso: string) => {
+const formatoMesCorto = (iso: string) => {
   const f = new Date(iso + "T00:00:00");
-  return f.toLocaleDateString("es-CO", { day: "numeric", month: "short" });
+  return f.toLocaleDateString("es-CO", { month: "short", year: "numeric" });
 };
 
 const nombresDia = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
-
-// "YYYY-MM" que queda n meses antes de mesStr -- para acotar el gráfico de
-// tendencia a un trimestre reciente en vez de todo el histórico cargado
-// (que ya llega hasta 2024 y vuelve el eje X ilegible).
-function mesesAtras(mesStr: string, n: number): string {
-  const [anio, mes] = mesStr.split("-").map(Number);
-  const d = new Date(anio, mes - 1 - n, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
 
 export function DetalleRutaPanel({
   esf,
@@ -36,15 +26,15 @@ export function DetalleRutaPanel({
   const [historial, setHistorial] = useState<DiaRutero[]>([]);
   const [errorApi, setErrorApi] = useState<string | null>(null);
   const [diaExpandido, setDiaExpandidoState] = useState<string | null>(null);
-  const [paradas, setParadas] = useState<ParadaDia[] | null>(null);
+  const [paradasData, setParadasData] = useState<ParadasDelDia | null>(null);
   const [paradasCargando, setParadasCargando] = useState(false);
-  const paradasCacheRef = useRef<Map<string, ParadaDia[]>>(new Map());
+  const paradasCacheRef = useRef<Map<string, ParadasDelDia>>(new Map());
 
   useEffect(() => {
     setHistorial([]);
     setErrorApi(null);
     setDiaExpandidoState(null);
-    setParadas(null);
+    setParadasData(null);
     paradasCacheRef.current = new Map();
     fetchRutero(esf)
       .then(setHistorial)
@@ -57,7 +47,7 @@ export function DetalleRutaPanel({
   // como el trazado en el mapa quedarían mostrando algo de otro mes.
   useEffect(() => {
     setDiaExpandidoState(null);
-    setParadas(null);
+    setParadasData(null);
     onDiaSeleccionado(null);
   }, [mes, onDiaSeleccionado]);
 
@@ -65,27 +55,29 @@ export function DetalleRutaPanel({
     setDiaExpandidoState(fecha);
     onDiaSeleccionado(fecha);
     if (!fecha) {
-      setParadas(null);
+      setParadasData(null);
       return;
     }
     const cacheada = paradasCacheRef.current.get(fecha);
     if (cacheada) {
-      setParadas(cacheada);
+      setParadasData(cacheada);
       return;
     }
-    setParadas(null);
+    setParadasData(null);
     setParadasCargando(true);
     fetchParadas(esf, fecha)
       .then((p) => {
         paradasCacheRef.current.set(fecha, p);
-        setParadas(p);
+        setParadasData(p);
       })
       .catch((err) => {
         if (err instanceof SinDatosError) {
-          // Dia real sin rutero programado (ej. hubo venta real pero ningun
-          // punto agendado) — no es una falla de conexion, es un hueco real.
-          paradasCacheRef.current.set(fecha, []);
-          setParadas([]);
+          // Dia real sin rutero Y sin venta real (el backend ya intenta el
+          // fallback de venta real por cliente antes de devolver 404) — no
+          // es una falla de conexion, es un hueco real.
+          const vacio = { paradas: [], rendimientoMensual: [], extraRuta: false };
+          paradasCacheRef.current.set(fecha, vacio);
+          setParadasData(vacio);
           return;
         }
         setErrorApi(err.message);
@@ -104,16 +96,8 @@ export function DetalleRutaPanel({
   // cualquier día con datos, que puede incluir días sin visita programada
   // (venta extra-ruta) y diluye la comparación con algo que no es "la
   // misma ruta ejecutándose otra vez".
-  const diasConVisita = historial.filter((d) => d.puntosProgramados > 0);
   const dias = historial.filter((d) => d.mes === mes);
   const mesEtiqueta = MESES_DISPONIBLES.find((m) => m.valor === mes)?.etiqueta ?? mes;
-
-  // El gráfico de tendencia muestra un trimestre (mes seleccionado + los 2
-  // anteriores), no todo el histórico cargado -- con años de historia el
-  // eje X se vuelve ilegible y el detalle reciente (lo que de verdad se
-  // quiere comparar) queda aplastado.
-  const mesInicioGrafico = mesesAtras(mes, 2);
-  const historialGrafico = historial.filter((d) => d.mes >= mesInicioGrafico && d.mes <= mes);
 
   const totalProgramados = dias.reduce((acc, d) => acc + d.puntosProgramados, 0);
   const totalClientesConVenta = dias.reduce((acc, d) => acc + d.clientesConVenta, 0);
@@ -177,12 +161,23 @@ export function DetalleRutaPanel({
                 const fecha = new Date(d.fecha + "T00:00:00");
                 const promedioPorCliente = d.clientesConVenta > 0 ? d.ventaTotal / d.clientesConVenta : 0;
                 const expandido = diaExpandido === d.fecha;
-                const ultimasVeces = diasConVisita.filter((t) => t.fecha < d.fecha).slice(-5);
-                const promedioUltimasVeces = ultimasVeces.length
-                  ? ultimasVeces.reduce((acc, t) => acc + t.ventaTotal, 0) / ultimasVeces.length
+
+                // Rendimiento mensual de ESTAS paradas puntuales (no de toda
+                // la ruta): solo existe una vez que se cargan las paradas del
+                // día expandido. El último mes de la ventana es el mes de
+                // este día; el promedio de los anteriores sirve como meta de
+                // referencia real (decisión 2026-08-31, reemplaza "vs.
+                // últimas veces de la ruta").
+                const rendimientoMensual = expandido ? paradasData?.rendimientoMensual ?? [] : [];
+                const mesesPrevios = rendimientoMensual.slice(0, -1);
+                const mesActualRendimiento = rendimientoMensual.at(-1);
+                const metaReferencia = mesesPrevios.length
+                  ? mesesPrevios.reduce((acc, m) => acc + m.valor, 0) / mesesPrevios.length
                   : 0;
-                const variacionVsPromedio =
-                  promedioUltimasVeces > 0 ? ((d.ventaTotal - promedioUltimasVeces) / promedioUltimasVeces) * 100 : 0;
+                const variacionVsMeta =
+                  metaReferencia > 0 && mesActualRendimiento
+                    ? ((mesActualRendimiento.valor - metaReferencia) / metaReferencia) * 100
+                    : 0;
 
                 return (
                   <Fragment key={d.fecha}>
@@ -203,77 +198,113 @@ export function DetalleRutaPanel({
                     </tr>
                     {expandido && (
                       <tr>
-                        <td colSpan={5} className="bg-gray-50/70 px-4 py-3">
-                          {/* Rendimiento de la ruta vs. las últimas veces que se hizo, con este día marcado */}
+                        <td colSpan={5} className="bg-gray-50/70 px-4 py-3 min-w-0">
+                          {/* Rendimiento mes a mes de ESTAS paradas puntuales (no de toda la
+                              ruta) -- sirve para juzgar tendencia real y como meta de
+                              referencia, reemplaza el gráfico de tendencia (decisión 2026-08-31). */}
                           <div className="flex items-center justify-between mb-2">
-                            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-                              <LineChart size={12} />
-                              Rendimiento de {esf} vs. últimas veces
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                              Rendimiento de estas paradas, mes a mes
                             </div>
-                            {promedioUltimasVeces > 0 && (
-                              <div className={`flex items-center gap-1 text-[11px] font-medium ${variacionVsPromedio >= 0 ? "text-brand-green" : "text-brand-red"}`}>
-                                {variacionVsPromedio >= 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
-                                {variacionVsPromedio > 0 ? "+" : ""}
-                                {variacionVsPromedio.toFixed(0)}% vs. promedio de las últimas {ultimasVeces.length} veces
+                            {metaReferencia > 0 && mesActualRendimiento && (
+                              <div className={`flex items-center gap-1 text-[11px] font-medium ${variacionVsMeta >= 0 ? "text-brand-green" : "text-brand-red"}`}>
+                                {variacionVsMeta >= 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
+                                {variacionVsMeta > 0 ? "+" : ""}
+                                {variacionVsMeta.toFixed(0)}% vs. meta de referencia
                               </div>
                             )}
                           </div>
-                          <div className="bg-white rounded-lg border border-gray-100 p-2 mb-2">
-                            <GraficoRendimientoTrimestral dias={historialGrafico} diaDestacado={d.fecha} />
-                          </div>
 
-                          {ultimasVeces.length > 0 && (
-                            <div className="flex gap-1.5 mb-3 overflow-x-auto pb-1">
-                              {ultimasVeces.map((u) => (
-                                <div key={u.fecha} className="shrink-0 bg-white border border-gray-100 rounded-md px-2 py-1.5 text-center min-w-[4.5rem]">
-                                  <div className="text-[10px] text-gray-400">{formatoFechaCorta(u.fecha)}</div>
-                                  <div className="text-[11px] font-medium text-gray-700">{formatoCOP(u.ventaTotal)}</div>
-                                </div>
-                              ))}
-                              <div className="shrink-0 bg-brand-aqua/5 border border-brand-aqua/20 rounded-md px-2 py-1.5 text-center min-w-[4.5rem]">
-                                <div className="text-[10px] text-brand-aqua font-medium">{formatoFechaCorta(d.fecha)} (hoy)</div>
-                                <div className="text-[11px] font-semibold text-gray-800">{formatoCOP(d.ventaTotal)}</div>
-                              </div>
-                            </div>
+                          {paradasCargando && (
+                            <div className="text-xs text-gray-400 px-2 py-3">Cargando rendimiento…</div>
                           )}
 
-                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2">
+                          {!paradasCargando && rendimientoMensual.length > 0 && (
+                            <>
+                              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                                {mesesPrevios.map((m) => (
+                                  <div key={m.mes} className="shrink-0 bg-white border border-gray-100 rounded-md px-2 py-1.5 text-center min-w-[4.5rem]">
+                                    <div className="text-[10px] text-gray-400">{formatoMesCorto(m.mes)}</div>
+                                    <div className="text-[11px] font-medium text-gray-700">{formatoCOP(m.valor)}</div>
+                                  </div>
+                                ))}
+                                {mesActualRendimiento && (
+                                  <div className="shrink-0 bg-brand-aqua/5 border border-brand-aqua/20 rounded-md px-2 py-1.5 text-center min-w-[4.5rem]">
+                                    <div className="text-[10px] text-brand-aqua font-medium">{formatoMesCorto(mesActualRendimiento.mes)} (este mes)</div>
+                                    <div className="text-[11px] font-semibold text-gray-800">{formatoCOP(mesActualRendimiento.valor)}</div>
+                                  </div>
+                                )}
+                              </div>
+                              {metaReferencia > 0 && (
+                                <p className="text-[10px] text-gray-400 mt-1 mb-2">
+                                  Meta de referencia (promedio de los {mesesPrevios.length} meses anteriores, mismas
+                                  paradas): <span className="font-medium text-gray-500">{formatoCOP(metaReferencia)}</span>
+                                </p>
+                              )}
+                            </>
+                          )}
+
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2 mt-3">
                             <MapPin size={12} />
-                            Detalle de paradas{paradas ? ` — ${paradas.length} puntos` : ""}
+                            {paradasData?.extraRuta ? "Venta real sin visita agendada" : "Productividad de las paradas"}
+                            {paradasData ? ` — ${paradasData.paradas.length} ${paradasData.extraRuta ? "clientes" : "puntos"}` : ""}
                           </div>
                           {paradasCargando && <div className="text-xs text-gray-400 px-2 py-3">Cargando paradas…</div>}
-                          {!paradasCargando && paradas?.length === 0 && (
+                          {!paradasCargando && paradasData?.paradas.length === 0 && (
                             <div className="text-xs text-gray-400 px-2 py-3">
-                              Sin rutero programado para este día (la venta real puede venir de un pedido fuera de la
-                              visita agendada).
+                              Sin rutero programado y sin venta real para este día.
                             </div>
                           )}
-                          {!paradasCargando && paradas && paradas.length > 0 && (
-                            <div className="max-h-72 overflow-y-auto rounded border border-gray-100">
+                          {!paradasCargando && paradasData && paradasData.paradas.length > 0 && (
+                            <div className="max-h-72 overflow-auto rounded border border-gray-100">
+                              {paradasData.extraRuta && (
+                                <p className="text-[10px] text-gray-400 px-2.5 py-1.5 border-b border-gray-100 bg-amber-50/50">
+                                  No hubo rutero agendado este día — esta lista sale de la venta real por cliente, no
+                                  del orden de visita.
+                                </p>
+                              )}
                               <table className="w-full text-xs border-collapse">
                                 <thead className="sticky top-0 bg-gray-50 text-gray-400">
                                   <tr>
                                     <th className="text-left font-semibold uppercase tracking-wider px-2.5 py-1.5">PDV</th>
-                                    <th className="text-right font-semibold uppercase tracking-wider px-2.5 py-1.5">Fecha últ. visita</th>
+                                    <th className="text-right font-semibold uppercase tracking-wider px-2.5 py-1.5">Compró este mes</th>
+                                    <th className="text-right font-semibold uppercase tracking-wider px-2.5 py-1.5">Última compra antes</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-50">
-                                  {paradas.map((p) => (
-                                    <tr key={p.orden} className="bg-white text-gray-600">
+                                  {paradasData.paradas.map((p) => (
+                                    <tr key={p.clienteId} className="bg-white text-gray-600">
                                       <td className="px-2.5 py-1.5 whitespace-nowrap">
-                                        <span className="text-gray-400 font-mono w-5 inline-block text-right mr-1.5">{p.orden}</span>
+                                        {p.orden !== null && (
+                                          <span className="text-gray-400 font-mono w-5 inline-block text-right mr-1.5">{p.orden}</span>
+                                        )}
                                         <span className="text-gray-800 font-medium">{p.nombre}</span>
                                       </td>
+                                      <td className="px-2.5 py-1.5 text-right whitespace-nowrap">
+                                        {p.compraEsteMes ? (
+                                          <span className="text-gray-800 font-medium">{formatoCOP(p.compraEsteMes)}</span>
+                                        ) : (
+                                          <span className="text-gray-300">—</span>
+                                        )}
+                                      </td>
                                       <td className="px-2.5 py-1.5 text-right text-gray-500 whitespace-nowrap">
-                                        {p.ultimaVisita ? formatoFechaCorta(p.ultimaVisita) : <span className="text-gray-400 italic">sin visita previa</span>}
+                                        {p.ultimaCompraAntesValor && p.ultimaCompraAntesMes ? (
+                                          <>
+                                            {formatoCOP(p.ultimaCompraAntesValor)}{" "}
+                                            <span className="text-gray-400">· {formatoMesCorto(p.ultimaCompraAntesMes)}</span>
+                                          </>
+                                        ) : (
+                                          <span className="text-gray-400 italic">sin compras previas</span>
+                                        )}
                                       </td>
                                     </tr>
                                   ))}
                                 </tbody>
                               </table>
                               <p className="text-[10px] text-gray-400 px-2.5 py-1.5 border-t border-gray-100">
-                                Venta y distancia por punto individual: sin dato real confiable todavía (ver "Venta real del mes"
-                                arriba para la cifra agregada de la ruta, esa sí es real).
+                                Venta real por punto (Consolidado Corbeta Centro, prueba local). El cruce por NIT no
+                                resuelve ~12% de las filas de venta — un "—" no siempre significa que la tienda no
+                                compró.
                               </p>
                             </div>
                           )}

@@ -24,10 +24,20 @@ export type DiaRutero = {
   pedidosGestionados: number; // pedidos (fuente GESTIONADO) -- NO es venta confirmada, ver DetalleRutaPanel
 };
 export type ParadaDia = {
-  orden: number;
+  orden: number | null; // null en dias extra-ruta (ver ParadasDelDia.extraRuta): no hay orden de visita porque no hubo visita agendada
   clienteId: number;
   nombre: string;
-  ultimaVisita: string | null;
+  compraEsteMes: number | null;
+  ultimaCompraAntesMes: string | null; // "YYYY-MM-DD" (primer dia del mes)
+  ultimaCompraAntesValor: number | null;
+};
+export type RendimientoMes = { mes: string; valor: number }; // mes: "YYYY-MM-DD" (primer dia del mes)
+export type ParadasDelDia = {
+  paradas: ParadaDia[];
+  rendimientoMensual: RendimientoMes[];
+  // true: no hubo rutero agendado ese dia -- `paradas` sale de venta real
+  // por cliente (v_ventas_cliente_dia), no del rutero.
+  extraRuta: boolean;
 };
 export type ClienteResumen = {
   cliente_id: number;
@@ -45,6 +55,7 @@ export type ClienteResumen = {
 export type ProductoCompra = { producto: string; marca: string | null; cantidad: number; valor: number | null };
 export type ClienteDetalle = ClienteResumen & {
   productosUltimaCompra: ProductoCompra[];
+  productosSugeridos: ProductoCompra[];
   serieMensual: { mes: string; valor_total: number }[];
 };
 
@@ -82,8 +93,10 @@ export const fetchRecorrido = (codigoRuta: string, fecha?: string, mes?: string)
 export const fetchRutero = (codigoRuta: string) =>
   obtener<DiaRutero[]>(`/api/rutas/${encodeURIComponent(codigoRuta)}/rutero`);
 export const fetchParadas = (codigoRuta: string, fecha: string) =>
-  obtener<ParadaDia[]>(`/api/rutas/${encodeURIComponent(codigoRuta)}/paradas?fecha=${encodeURIComponent(fecha)}`);
+  obtener<ParadasDelDia>(`/api/rutas/${encodeURIComponent(codigoRuta)}/paradas?fecha=${encodeURIComponent(fecha)}`);
 export const fetchClientes = (ruta: string, mes: string) =>
   obtener<ClienteResumen[]>(`/api/clientes?ruta=${encodeURIComponent(ruta)}&mes=${encodeURIComponent(mes)}`);
 export const fetchClienteDetalle = (clienteId: number) =>
   obtener<ClienteDetalle>(`/api/clientes/${clienteId}/detalle`);
+export const fetchProductosMesCliente = (clienteId: number, mes: string) =>
+  obtener<ProductoCompra[]>(`/api/clientes/${clienteId}/productos-mes?mes=${encodeURIComponent(mes)}`);

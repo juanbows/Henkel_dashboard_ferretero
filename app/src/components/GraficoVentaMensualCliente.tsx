@@ -31,7 +31,13 @@ const formatoMesLargo = (mes: string) => {
 /** Venta mensual real de un solo cliente — mismo lenguaje visual que
  * GraficoRendimientoTrimestral (línea + área, crosshair, un solo hue) pero a
  * granularidad de mes, para el drill-down por tienda de "Ventas por ruta". */
-export function GraficoVentaMensualCliente({ serie }: { serie: { mes: string; valor_total: number }[] }) {
+export function GraficoVentaMensualCliente({
+  serie,
+  onClickMes,
+}: {
+  serie: { mes: string; valor_total: number }[];
+  onClickMes?: (mes: string) => void;
+}) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -55,6 +61,15 @@ export function GraficoVentaMensualCliente({ serie }: { serie: { mes: string; va
   const areaPath = `M${PAD_IZQ},${y(0)} L${puntosLinea.split(" ").join(" L")} L${x(serie.length - 1)},${y(0)} Z`;
   const ticksY = [0, maxValor / 2, maxValor];
 
+  // "feb"/"may" etc. se repiten de un año a otro -- sin esto no hay forma de
+  // saber a cuál pertenece cada punto salvo pasando el mouse. Cada vez que
+  // cambia el año se marca con una línea punteada y el mes lleva el año
+  // pegado (ene '25) en vez de solo "ene".
+  const anio = (mes: string) => mes.split("-")[0];
+  const fronterasAnio = serie
+    .map((d, i) => (i > 0 && anio(d.mes) !== anio(serie[i - 1].mes) ? i : null))
+    .filter((i): i is number => i !== null);
+
   const manejarMovimiento = (e: React.PointerEvent<SVGSVGElement>) => {
     const rect = svgRef.current?.getBoundingClientRect();
     if (!rect) return;
@@ -70,9 +85,12 @@ export function GraficoVentaMensualCliente({ serie }: { serie: { mes: string; va
       <svg
         ref={svgRef}
         viewBox={`0 0 ${ANCHO} ${ALTO}`}
-        className="w-full h-auto touch-none"
+        className={`w-full h-auto touch-none ${onClickMes ? "cursor-pointer" : ""}`}
         onPointerMove={manejarMovimiento}
         onPointerLeave={() => setHoverIdx(null)}
+        onClick={() => {
+          if (onClickMes && hoverIdx !== null) onClickMes(serie[hoverIdx].mes);
+        }}
         role="img"
         aria-label="Venta mensual real de esta tienda"
       >
@@ -85,11 +103,38 @@ export function GraficoVentaMensualCliente({ serie }: { serie: { mes: string; va
           </text>
         ))}
 
-        {serie.map((d, i) => (
-          <text key={d.mes} x={x(i)} y={ALTO - 5} textAnchor="middle" fontSize={9} fill={INK_MUTED}>
-            {formatoMesLargo(d.mes).split(" ")[0]}
-          </text>
+        {fronterasAnio.map((i) => (
+          <line
+            key={`frontera-${i}`}
+            x1={x(i)}
+            x2={x(i)}
+            y1={PAD_ARR}
+            y2={ALTO - PAD_ABJ}
+            stroke={INK_MUTED}
+            strokeWidth={1}
+            strokeDasharray="2,2"
+            opacity={0.5}
+          />
         ))}
+
+        {serie.map((d, i) => {
+          const esCambioDeAnio = i === 0 || fronterasAnio.includes(i);
+          const [anioPunto, mesPunto] = d.mes.split("-");
+          const etiqueta = esCambioDeAnio ? `${nombresMesCorto[mesPunto]} '${anioPunto.slice(2)}` : nombresMesCorto[mesPunto];
+          return (
+            <text
+              key={d.mes}
+              x={x(i)}
+              y={ALTO - 5}
+              textAnchor="middle"
+              fontSize={9}
+              fill={esCambioDeAnio ? INK_SECONDARY : INK_MUTED}
+              fontWeight={esCambioDeAnio ? 600 : 400}
+            >
+              {etiqueta}
+            </text>
+          );
+        })}
 
         <path d={areaPath} fill={HK_AQUA} opacity={0.1} stroke="none" />
         <polyline points={puntosLinea} fill="none" stroke={HK_AQUA} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
@@ -113,6 +158,7 @@ export function GraficoVentaMensualCliente({ serie }: { serie: { mes: string; va
         >
           <div className="text-gray-500 capitalize mb-1">{formatoMesLargo(activo.mes)}</div>
           <div className="font-semibold text-gray-900">{formatoCOPCompacto(activo.valor_total)}</div>
+          {onClickMes && <div className="text-[10px] text-brand-aqua mt-1">Clic para ver productos</div>}
         </div>
       )}
     </div>

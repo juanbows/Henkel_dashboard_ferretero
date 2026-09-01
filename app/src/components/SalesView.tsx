@@ -4,14 +4,18 @@ import {
   fetchRutas,
   fetchClientes,
   fetchClienteDetalle,
+  fetchProductosMesCliente,
   type RutaResumen,
   type ClienteResumen,
   type ClienteDetalle,
+  type ProductoCompra,
 } from "../api";
 import { GraficoVentaMensualCliente } from "./GraficoVentaMensualCliente";
 
 const formatoFechaCorta = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
+const formatoMesAnio = (iso: string) =>
+  new Date(iso + "T00:00:00").toLocaleDateString("es-CO", { month: "long", year: "numeric" });
 const formatoFechaLarga = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" });
 const formatoCOP = (n: number) => `$${Math.round(n).toLocaleString("es-CO")}`;
@@ -22,6 +26,53 @@ const formatoCOP = (n: number) => `$${Math.round(n).toLocaleString("es-CO")}`;
 // ~4% en "racha positiva" con 5 (ver conteos reales antes de fijarlos).
 const UMBRAL_VISITAS_SIN_VENTA = 8;
 const UMBRAL_RACHA_POSITIVA = 5;
+
+// Misma barra horizontal de producto (nombre + marca + valor + unidades),
+// reusada para "última compra", "sugeridos" y "productos de un mes
+// clickeado" -- evita triplicar el markup para el mismo patrón visual.
+function ListaProductos({ productos, vacio }: { productos: ProductoCompra[]; vacio: string }) {
+  if (productos.length === 0) {
+    return <div className="text-xs text-gray-400">{vacio}</div>;
+  }
+  const maxAbs = Math.max(1, ...productos.map((p) => Math.abs(p.valor ?? 0)));
+  return (
+    <div className="flex flex-col gap-2">
+      {productos.map((p, i) => {
+        const esDevolucion = p.valor != null && p.valor < 0;
+        return (
+          <div key={`${p.producto}-${i}`}>
+            <div className="flex justify-between items-baseline text-xs mb-1">
+              <span className="text-gray-700 font-medium truncate pr-2 flex items-center gap-1.5">
+                {p.producto} {p.marca && <span className="text-gray-400">· {p.marca}</span>}
+                {esDevolucion && <EtiquetaDevolucion />}
+              </span>
+              <span className={`font-semibold shrink-0 ${esDevolucion ? "text-brand-red" : "text-gray-900"}`}>
+                {p.valor != null ? formatoCOP(p.valor) : "N/D"}
+              </span>
+            </div>
+            <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full ${esDevolucion ? "bg-brand-red" : "bg-brand-aqua"}`}
+                style={{ width: `${Math.max(4, (Math.abs(p.valor ?? 0) / maxAbs) * 100)}%` }}
+              />
+            </div>
+            <div className="text-[10px] text-gray-400 mt-0.5">{Math.abs(p.cantidad)} unidades</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// "Compra N de los últimos M meses con historial" -- frecuencia real, sin
+// inventar un patrón de "cada X días" que la granularidad mensual de
+// v_ventas_cliente_mes no soporta con precisión.
+function frecuenciaCompra(serieMensual: { mes: string; valor_total: number }[]) {
+  if (serieMensual.length === 0) return null;
+  const conCompra = serieMensual.filter((m) => m.valor_total > 0).length;
+  const aproxSemanas = conCompra > 0 ? Math.round((serieMensual.length / conCompra) * 4.33) : null;
+  return { conCompra, total: serieMensual.length, aproxSemanas };
+}
 
 function AlertaTienda({ cliente }: { cliente: ClienteResumen }) {
   if (cliente.visitas_sin_venta >= UMBRAL_VISITAS_SIN_VENTA) {
@@ -66,6 +117,36 @@ export function SalesView({ mes }: { mes: string }) {
   const [detalleCargando, setDetalleCargando] = useState(false);
   const detalleCacheRef = useRef<Map<number, ClienteDetalle>>(new Map());
 
+  // Productos del mes que se clickeó en el gráfico de venta mensual (no
+  // necesariamente el mes de la última compra) -- cache aparte por
+  // cliente+mes para no repetir el fetch al ir y volver entre meses.
+  const [mesProductos, setMesProductos] = useState<string | null>(null);
+  const [productosMes, setProductosMes] = useState<ProductoCompra[] | null>(null);
+  const [productosMesCargando, setProductosMesCargando] = useState(false);
+  const productosMesCacheRef = useRef<Map<string, ProductoCompra[]>>(new Map());
+
+  const verProductosDeMes = (clienteId: number, mesCompleto: string) => {
+    // mesCompleto llega como "YYYY-MM-DD" (primer día del mes, desde el
+    // gráfico) -- se guarda así para formatear la fecha, pero el endpoint
+    // espera "YYYY-MM".
+    setMesProductos(mesCompleto);
+    const mes = mesCompleto.slice(0, 7);
+    const llave = `${clienteId}-${mes}`;
+    const cacheado = productosMesCacheRef.current.get(llave);
+    if (cacheado) {
+      setProductosMes(cacheado);
+      return;
+    }
+    setProductosMes(null);
+    setProductosMesCargando(true);
+    fetchProductosMesCliente(clienteId, mes)
+      .then((p) => {
+        productosMesCacheRef.current.set(llave, p);
+        setProductosMes(p);
+      })
+      .finally(() => setProductosMesCargando(false));
+  };
+
   useEffect(() => {
     fetchRutas().then(setRutas).catch(() => {});
   }, []);
@@ -95,6 +176,8 @@ export function SalesView({ mes }: { mes: string }) {
   }, [ruta, mes]);
 
   const toggleExpandir = (clienteId: number) => {
+    setMesProductos(null);
+    setProductosMes(null);
     if (expandido === clienteId) {
       setExpandido(null);
       return;
@@ -232,7 +315,7 @@ export function SalesView({ mes }: { mes: string }) {
                                         {c.zona ? ` · ${c.zona}` : ""}
                                       </p>
                                     )}
-                                    <div className="grid grid-cols-2 gap-2 mb-3">
+                                    <div className="grid grid-cols-3 gap-2 mb-3">
                                       <div className="bg-white rounded-lg border border-gray-100 p-2.5">
                                         <div className="text-[10px] uppercase text-gray-400 font-semibold flex items-center gap-1">
                                           <Calendar size={11} /> Última visita
@@ -263,46 +346,70 @@ export function SalesView({ mes }: { mes: string }) {
                                           </div>
                                         )}
                                       </div>
+                                      <div className="bg-white rounded-lg border border-gray-100 p-2.5">
+                                        <div className="text-[10px] uppercase text-gray-400 font-semibold flex items-center gap-1">
+                                          <Calendar size={11} /> Frecuencia de compra
+                                        </div>
+                                        {(() => {
+                                          const frec = frecuenciaCompra(detalle.serieMensual);
+                                          if (!frec || frec.conCompra === 0) {
+                                            return <div className="text-sm font-semibold text-gray-400 mt-0.5">Sin historial</div>;
+                                          }
+                                          return (
+                                            <>
+                                              <div className="text-sm font-semibold text-gray-800 mt-0.5">
+                                                {frec.conCompra} de {frec.total} meses
+                                              </div>
+                                              {frec.aproxSemanas && (
+                                                <div className="text-xs text-gray-400 mt-0.5">~cada {frec.aproxSemanas} semanas</div>
+                                              )}
+                                            </>
+                                          );
+                                        })()}
+                                      </div>
                                     </div>
                                     <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2 flex items-center gap-1.5">
                                       <Package size={12} /> Productos de la última compra
                                     </div>
-                                    {detalle.productosUltimaCompra.length === 0 && (
-                                      <div className="text-xs text-gray-400">Sin productos atribuibles a esta tienda.</div>
-                                    )}
-                                    <div className="flex flex-col gap-2">
-                                      {detalle.productosUltimaCompra.map((p, i) => {
-                                        const esDevolucion = p.valor != null && p.valor < 0;
-                                        return (
-                                          <div key={`${p.producto}-${i}`}>
-                                            <div className="flex justify-between items-baseline text-xs mb-1">
-                                              <span className="text-gray-700 font-medium truncate pr-2 flex items-center gap-1.5">
-                                                {p.producto} {p.marca && <span className="text-gray-400">· {p.marca}</span>}
-                                                {esDevolucion && <EtiquetaDevolucion />}
-                                              </span>
-                                              <span className={`font-semibold shrink-0 ${esDevolucion ? "text-brand-red" : "text-gray-900"}`}>
-                                                {p.valor != null ? formatoCOP(p.valor) : "N/D"}
-                                              </span>
-                                            </div>
-                                            <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                                              <div
-                                                className={`h-full rounded-full ${esDevolucion ? "bg-brand-red" : "bg-brand-aqua"}`}
-                                                style={{
-                                                  width: `${Math.max(4, (Math.abs(p.valor ?? 0) / Math.max(1, ...detalle.productosUltimaCompra.map((x) => Math.abs(x.valor ?? 0)))) * 100)}%`,
-                                                }}
-                                              />
-                                            </div>
-                                            <div className="text-[10px] text-gray-400 mt-0.5">{Math.abs(p.cantidad)} unidades</div>
-                                          </div>
-                                        );
-                                      })}
+                                    <ListaProductos
+                                      productos={detalle.productosUltimaCompra}
+                                      vacio="Sin productos atribuibles a esta tienda."
+                                    />
+
+                                    <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2 mt-4 flex items-center gap-1.5">
+                                      <Package size={12} /> Sugeridos para la próxima visita
                                     </div>
+                                    <ListaProductos
+                                      productos={detalle.productosSugeridos}
+                                      vacio="Sin productos recurrentes que no haya llevado la última vez."
+                                    />
+                                    <p className="text-[10px] text-gray-400 mt-1">
+                                      Productos que esta tienda compra habitualmente pero no llevó en su última
+                                      compra — no es una predicción, es lo que el historial real muestra.
+                                    </p>
                                   </div>
                                   <div className="col-span-12 lg:col-span-7">
                                     <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2">Venta mensual real</div>
                                     <div className="bg-white rounded-lg border border-gray-100 p-2">
-                                      <GraficoVentaMensualCliente serie={detalle.serieMensual} />
+                                      <GraficoVentaMensualCliente
+                                        serie={detalle.serieMensual}
+                                        onClickMes={(mes) => verProductosDeMes(c.cliente_id, mes)}
+                                      />
                                     </div>
+                                    {mesProductos && (
+                                      <div className="bg-white rounded-lg border border-gray-100 p-2.5 mt-2">
+                                        <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2 flex items-center gap-1.5">
+                                          <Package size={12} /> Productos de {formatoMesAnio(mesProductos)}
+                                        </div>
+                                        {productosMesCargando && <div className="text-xs text-gray-400 py-2">Cargando…</div>}
+                                        {!productosMesCargando && productosMes && (
+                                          <ListaProductos
+                                            productos={productosMes}
+                                            vacio="Sin productos atribuibles a este mes."
+                                          />
+                                        )}
+                                      </div>
+                                    )}
                                   </div>
                                 </div>
                               )}

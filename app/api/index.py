@@ -392,11 +392,19 @@ def listar_clientes(
 @app.get("/api/clientes/{cliente_id}/detalle")
 def detalle_cliente(cliente_id: int):
     """Detalle real de una tienda: ultima visita, ultima compra + monto,
-    productos de esa ultima compra, y serie mensual de venta (para el
-    grafico simple del panel). cliente_id no resuelve para ~21% de las filas
-    de ventas (cruce por NIT, ver docs/hallazgos-visitas-sgi.md) -- para esas
-    tiendas, ultima_compra/monto/productos pueden salir vacios aunque la
-    tienda si haya comprado, si esa compra puntual no resolvio a este cliente.
+    productos de esa ultima compra, serie mensual de venta (para el grafico
+    del panel) y productos sugeridos para la proxima visita.
+
+    cliente_id no resuelve para ~21% de las filas de ventas (cruce por NIT,
+    ver docs/hallazgos-visitas-sgi.md) -- para esas tiendas, ultima_compra/
+    monto/productos pueden salir vacios aunque la tienda si haya comprado,
+    si esa compra puntual no resolvio a este cliente.
+
+    productosSugeridos: productos que este cliente compra recurrentemente
+    en su historial real (v_ventas_cliente_producto, todo el tiempo) pero
+    que NO llevo en su ultima compra -- no es una prediccion inventada, es
+    "esto es lo que suele comprar y no llevo la ultima vez" (decision
+    2026-08-31). Se ordena por valor historico acumulado.
     """
     resumen = supabase.table("v_clientes_resumen").select("*").eq("cliente_id", cliente_id).execute().data
     if not resumen:
@@ -415,6 +423,25 @@ def detalle_cliente(cliente_id: int):
             .data
         )
 
+    historial_productos = _fetch_todas_las_filas(
+        lambda: supabase.table("v_ventas_cliente_producto")
+        .select("producto,marca,cantidad,valor")
+        .eq("cliente_id", cliente_id)
+    )
+    en_ultima_compra = {p["producto"] for p in productos}
+    acumulado_por_producto: dict[str, dict] = {}
+    for p in historial_productos:
+        if p["producto"] in en_ultima_compra:
+            continue
+        acc = acumulado_por_producto.setdefault(p["producto"], {"producto": p["producto"], "marca": p["marca"], "cantidad": 0, "valor": 0})
+        acc["cantidad"] += p["cantidad"] or 0
+        acc["valor"] += p["valor"] or 0
+    productos_sugeridos = sorted(
+        (p for p in acumulado_por_producto.values() if p["valor"] and p["valor"] > 0),
+        key=lambda p: p["valor"],
+        reverse=True,
+    )[:5]
+
     serie = (
         supabase.table("v_ventas_cliente_mes")
         .select("mes,valor_total")
@@ -424,43 +451,124 @@ def detalle_cliente(cliente_id: int):
         .data
     )
 
-    return {**resumen, "productosUltimaCompra": productos, "serieMensual": serie}
+    return {**resumen, "productosUltimaCompra": productos, "productosSugeridos": productos_sugeridos, "serieMensual": serie}
+
+
+@app.get("/api/clientes/{cliente_id}/productos-mes")
+def productos_mes_cliente(cliente_id: int, mes: str = Query(description="YYYY-MM")):
+    """Productos que generaron la venta de ESE mes puntual para este cliente
+    -- para el clic sobre un punto del gráfico de venta mensual
+    (GraficoVentaMensualCliente), que hasta ahora solo mostraba el total.
+    Re-agrega v_ventas_cliente_producto (que viene por dia exacto) sobre
+    todo el mes.
+    """
+    mes_inicio = f"{mes}-01"
+    mes_fin = _mes_menos(f"{mes}-01", -1)
+    filas = _fetch_todas_las_filas(
+        lambda: supabase.table("v_ventas_cliente_producto")
+        .select("fecha_pedido,producto,marca,cantidad,valor")
+        .eq("cliente_id", cliente_id)
+        .gte("fecha_pedido", mes_inicio)
+        .lt("fecha_pedido", mes_fin)
+    )
+    acumulado: dict[str, dict] = {}
+    for f in filas:
+        acc = acumulado.setdefault(f["producto"], {"producto": f["producto"], "marca": f["marca"], "cantidad": 0, "valor": 0})
+        acc["cantidad"] += f["cantidad"] or 0
+        acc["valor"] += f["valor"] or 0
+    return sorted(acumulado.values(), key=lambda p: p["valor"] or 0, reverse=True)
+
+
+def _mes_menos(mes: str, n: int) -> str:
+    """mes es 'YYYY-MM-01'; devuelve el mismo formato n meses antes."""
+    anio, mes_num, _ = (int(p) for p in mes.split("-"))
+    total = anio * 12 + (mes_num - 1) - n
+    return f"{total // 12}-{total % 12 + 1:02d}-01"
 
 
 @app.get("/api/rutas/{codigo_ruta}/paradas")
 def paradas_de_ruta(codigo_ruta: str, fecha: str = Query(description="YYYY-MM-DD")):
     """Paradas reales de un dia (v_ruta_puntos_historial): orden de visita,
-    cliente y fecha de SU visita anterior en esa misma ruta (real, calculado
-    con lag() sobre rutas_puntos).
+    cliente, y su productividad real por venta (v_ventas_cliente_mes,
+    fuente SELL_OUT) -- cuanto compro en el mes de `fecha` y cuanto en su
+    ultima compra antes de ese mes.
 
-    No incluye venta por punto: sell_out_referencia (la unica fuente con esa
-    granularidad) no es confiable a nivel de visita puntual (ver rutero_de_ruta
-    arriba), y la tabla ventas no resuelve cliente_id para ~21% de sus filas
-    por NIT, asi que tampoco da una cifra real y completa a nivel de punto.
-    Mejor no mostrar el dato que mostrar uno que parece preciso y no lo es.
+    Tambien devuelve `rendimientoMensual`: la venta combinada de ESTOS
+    puntos (no de toda la ruta) en los ultimos 6 meses -- sirve para ver
+    tendencia real de este grupo de tiendas y como referencia de meta,
+    reemplaza la comparacion anterior contra "ultimas veces de la ruta"
+    (decision 2026-08-31, ver DetalleRutaPanel).
 
     No incluye distancia/duracion entre paradas: tramos_distancia (la cache
     pensada para eso) esta creada pero vacia todavia -- no hay ese dato real,
     y no se debe inventar.
+
+    Ojo: cliente_id no resuelve para ~21% de las filas de ventas (cruce por
+    NIT, ver docs/hallazgos-visitas-sgi.md) -- una parada sin compra este mes
+    puede tener venta real que simplemente no enlazo a este cliente_id.
+
+    Dias sin rutero agendado pero CON venta real (extra-ruta): en vez de
+    devolver vacio (como antes), se usa v_ventas_cliente_dia para mostrar
+    quien realmente compro ese dia -- no sale del rutero (no aplica orden de
+    visita), sale de la venta real por cliente+dia. `extraRuta: true` en
+    cada fila le avisa al frontend que esto no es un listado de paradas
+    agendadas (decision 2026-08-31).
     """
     filas = (
         supabase.table("v_ruta_puntos_historial")
-        .select("orden_visita,cliente_id,nombre,fecha_visita_anterior")
+        .select("orden_visita,cliente_id,nombre")
         .eq("codigo_ruta", codigo_ruta)
         .eq("fecha", fecha)
         .order("orden_visita")
         .execute()
         .data
     )
+    extra_ruta = False
     if not filas:
-        raise HTTPException(status_code=404, detail=f"Sin paradas para {codigo_ruta} en {fecha}")
+        ventas_dia = (
+            supabase.table("v_ventas_cliente_dia")
+            .select("cliente_id,nombre,valor_total")
+            .eq("codigo_ruta", codigo_ruta)
+            .eq("fecha", fecha)
+            .order("valor_total", desc=True)
+            .execute()
+            .data
+        )
+        if not ventas_dia:
+            raise HTTPException(status_code=404, detail=f"Sin paradas ni venta real para {codigo_ruta} en {fecha}")
+        extra_ruta = True
+        filas = [
+            {"orden_visita": None, "cliente_id": v["cliente_id"], "nombre": v["nombre"]} for v in ventas_dia
+        ]
 
-    return [
-        {
-            "orden": f["orden_visita"],
-            "clienteId": f["cliente_id"],
-            "nombre": f["nombre"],
-            "ultimaVisita": f["fecha_visita_anterior"],
-        }
-        for f in filas
-    ]
+    mes_actual = fecha[:7] + "-01"
+    ids = [f["cliente_id"] for f in filas]
+    ventas_mes = _fetch_todas_las_filas(
+        lambda: supabase.table("v_ventas_cliente_mes").select("cliente_id,mes,valor_total").in_("cliente_id", ids)
+    )
+    por_cliente: dict[int, list[dict]] = {}
+    valor_por_mes: dict[str, float] = {}
+    for v in ventas_mes:
+        por_cliente.setdefault(v["cliente_id"], []).append(v)
+        valor_por_mes[v["mes"]] = valor_por_mes.get(v["mes"], 0) + (v["valor_total"] or 0)
+
+    meses_ventana = [_mes_menos(mes_actual, n) for n in range(5, -1, -1)]
+    rendimiento_mensual = [{"mes": m, "valor": valor_por_mes.get(m, 0)} for m in meses_ventana]
+
+    paradas = []
+    for f in filas:
+        historial_cliente = sorted(por_cliente.get(f["cliente_id"], []), key=lambda v: v["mes"])
+        compra_este_mes = next((v["valor_total"] for v in historial_cliente if v["mes"] == mes_actual), None)
+        anteriores = [v for v in historial_cliente if v["mes"] < mes_actual and v["valor_total"]]
+        ultima_compra_antes = anteriores[-1] if anteriores else None
+        paradas.append(
+            {
+                "orden": f["orden_visita"],
+                "clienteId": f["cliente_id"],
+                "nombre": f["nombre"],
+                "compraEsteMes": compra_este_mes,
+                "ultimaCompraAntesMes": ultima_compra_antes["mes"] if ultima_compra_antes else None,
+                "ultimaCompraAntesValor": ultima_compra_antes["valor_total"] if ultima_compra_antes else None,
+            }
+        )
+    return {"paradas": paradas, "rendimientoMensual": rendimiento_mensual, "extraRuta": extra_ruta}
