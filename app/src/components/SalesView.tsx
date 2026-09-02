@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Search, MapPin, AlertTriangle, Flame, Calendar, ShoppingCart, ChevronRight, ChevronDown, Package, Undo2 } from "lucide-react";
+import { Search, MapPin, AlertTriangle, Flame, Calendar, ShoppingCart, ChevronRight, ChevronDown, Package, Undo2, ExternalLink } from "lucide-react";
 import {
   fetchRutas,
   fetchClientes,
@@ -11,6 +11,7 @@ import {
   type ProductoCompra,
 } from "../api";
 import { GraficoVentaMensualCliente } from "./GraficoVentaMensualCliente";
+import { GraficoDistribucionCategoria } from "./GraficoDistribucionCategoria";
 
 const formatoFechaCorta = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
@@ -309,11 +310,39 @@ export function SalesView({ mes }: { mes: string }) {
                                 <div className="grid grid-cols-12 gap-6">
                                   <div className="col-span-12 lg:col-span-5">
                                     {c.direccion && (
-                                      <p className="text-xs text-gray-500 flex items-center gap-1 mb-3">
-                                        <MapPin size={11} className="shrink-0" />
-                                        {c.direccion}
-                                        {c.zona ? ` · ${c.zona}` : ""}
-                                      </p>
+                                      <div className="flex items-start justify-between gap-2 mb-3">
+                                        <p className="text-xs text-gray-500 flex items-center gap-1 min-w-0">
+                                          <MapPin size={11} className="shrink-0" />
+                                          <span className="truncate">
+                                            {c.direccion}
+                                            {c.zona ? ` · ${c.zona}` : ""}
+                                          </span>
+                                        </p>
+                                        {/* Con coordenada real se abre el punto exacto; si la tienda es una de
+                                            las ~200 sin geocodificar, se cae a búsqueda por texto de dirección,
+                                            que puede venir mal formateada -- por eso se avisa en el title. */}
+                                        <a
+                                          href={
+                                            detalle.lat != null && detalle.lon != null
+                                              ? `https://www.google.com/maps/search/?api=1&query=${detalle.lat},${detalle.lon}`
+                                              : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                                                  `${c.direccion}${c.zona ? `, ${c.zona}` : ""}, Bogotá, Colombia`,
+                                                )}`
+                                          }
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          onClick={(e) => e.stopPropagation()}
+                                          title={
+                                            detalle.lat != null && detalle.lon != null
+                                              ? "Abrir la ubicación exacta de la tienda en Google Maps"
+                                              : "Esta tienda no tiene coordenada confirmada — se busca por dirección, la ubicación puede ser aproximada"
+                                          }
+                                          className="shrink-0 inline-flex items-center gap-1 text-[11px] font-medium text-brand-aqua hover:underline"
+                                        >
+                                          <ExternalLink size={11} />
+                                          {detalle.lat != null && detalle.lon != null ? "Abrir en Maps" : "Buscar en Maps"}
+                                        </a>
+                                      </div>
                                     )}
                                     <div className="grid grid-cols-3 gap-2 mb-3">
                                       <div className="bg-white rounded-lg border border-gray-100 p-2.5">
@@ -376,16 +405,28 @@ export function SalesView({ mes }: { mes: string }) {
                                       vacio="Sin productos atribuibles a esta tienda."
                                     />
 
-                                    <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2 mt-4 flex items-center gap-1.5">
+                                    <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1 mt-4 flex items-center gap-1.5">
                                       <Package size={12} /> Sugeridos para la próxima visita
                                     </div>
+                                    <p className="text-[11px] text-gray-500 mb-2 leading-relaxed">
+                                      {detalle.ultima_compra ? (
+                                        <>
+                                          Productos que esta tienda ya compró antes y <span className="font-medium">no llevó
+                                          el {formatoFechaCorta(detalle.ultima_compra)}</span>, su última compra.
+                                        </>
+                                      ) : (
+                                        <>Productos que esta tienda ya compró antes. No tiene una última compra atribuida para descontar.</>
+                                      )}
+                                    </p>
                                     <ListaProductos
                                       productos={detalle.productosSugeridos}
                                       vacio="Sin productos recurrentes que no haya llevado la última vez."
                                     />
-                                    <p className="text-[10px] text-gray-400 mt-1">
-                                      Productos que esta tienda compra habitualmente pero no llevó en su última
-                                      compra — no es una predicción, es lo que el historial real muestra.
+                                    <p className="text-[10px] text-gray-400 mt-1.5 leading-relaxed">
+                                      Van ordenados por lo que más le compró históricamente, así arriba queda lo que
+                                      más peso tiene para esta tienda. <span className="font-medium">El monto y las
+                                      unidades son su acumulado de todo el historial, no una cantidad a pedir.</span>{" "}
+                                      Nada de esto es una predicción: sale de sus propias compras.
                                     </p>
                                   </div>
                                   <div className="col-span-12 lg:col-span-7">
@@ -396,6 +437,13 @@ export function SalesView({ mes }: { mes: string }) {
                                         onClickMes={(mes) => verProductosDeMes(c.cliente_id, mes)}
                                       />
                                     </div>
+                                    <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2 mt-4">
+                                      Distribución por categoría
+                                    </div>
+                                    <div className="bg-white rounded-lg border border-gray-100 p-3">
+                                      <GraficoDistribucionCategoria distribucion={detalle.distribucionCategoria} />
+                                    </div>
+
                                     {mesProductos && (
                                       <div className="bg-white rounded-lg border border-gray-100 p-2.5 mt-2">
                                         <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2 flex items-center gap-1.5">
@@ -426,8 +474,8 @@ export function SalesView({ mes }: { mes: string }) {
         </div>
 
         <p className="text-[11px] text-gray-400 leading-relaxed px-1">
-          El cruce de ventas por NIT no resuelve el 100% de las filas (~79% real) — una tienda sin compra atribuible
-          puede tener ventas reales que no se le asignaron. "Alerta" es una señal simple: visitas sin venta detrás
+          El 100% de las ventas queda atribuido a una tienda; lo que no resuelve del todo es el producto (1,3% de
+          las filas, $21M, llegan sin código y solo con descripción libre). "Alerta" es una señal simple: visitas sin venta detrás
           (≥{UMBRAL_VISITAS_SIN_VENTA}) o meses seguidos comprando (≥{UMBRAL_RACHA_POSITIVA}); ninguna de las dos no
           significa que todo esté bien, solo que no hay nada llamativo para mostrar.
         </p>

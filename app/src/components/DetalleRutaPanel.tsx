@@ -103,6 +103,15 @@ export function DetalleRutaPanel({
   const totalClientesConVenta = dias.reduce((acc, d) => acc + d.clientesConVenta, 0);
   const totalVenta = dias.reduce((acc, d) => acc + d.ventaTotal, 0);
 
+  // Hay rutero pero cero venta: el $0 no significa "nadie compró", significa
+  // que el sell-out no cubre esto. Se distingue si le falta a toda la ruta
+  // (canal que el archivo no incluye, ej. mayoristas) o solo a este mes
+  // (el sell-out todavía no llega hasta ahí). Sin esto, agosto 2026 y la
+  // ruta de distribuidores se leían como una caída a cero (auditoría
+  // 2026-09-02).
+  const rutaSinVentaNunca = historial.length > 0 && historial.every((d) => d.ventaTotal === 0);
+  const mesSinVenta = totalProgramados > 0 && totalVenta === 0;
+
   return (
     <div className="w-[38rem] bg-white border-l border-gray-200 shadow-lg shrink-0 flex flex-col z-10">
       <div className="p-3 border-b border-gray-100 flex items-start justify-between">
@@ -142,6 +151,24 @@ export function DetalleRutaPanel({
         {dias.length === 0 && !errorApi && (
           <div className="p-4 text-sm text-gray-400 text-center">
             Sin rutero cargado para {esf} en <span className="capitalize">{mesEtiqueta}</span>.
+          </div>
+        )}
+
+        {mesSinVenta && (
+          <div className="mx-3 mt-3 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-[11px] text-amber-900 leading-relaxed">
+            {rutaSinVentaNunca ? (
+              <>
+                <span className="font-semibold">Esta ruta no tiene cobertura de sell-out.</span> Hay {totalProgramados}{" "}
+                visitas reales cargadas, pero ninguna venta en todo el histórico — el archivo de sell-out no incluye
+                este canal. El $0 no significa que no vendan.
+              </>
+            ) : (
+              <>
+                <span className="font-semibold">Sin venta cargada para este mes.</span> Hay {totalProgramados} visitas
+                reales, pero el sell-out todavía no llega a{" "}
+                <span className="capitalize">{mesEtiqueta}</span>. El $0 es falta de dato, no una caída.
+              </>
+            )}
           </div>
         )}
 
@@ -302,9 +329,9 @@ export function DetalleRutaPanel({
                                 </tbody>
                               </table>
                               <p className="text-[10px] text-gray-400 px-2.5 py-1.5 border-t border-gray-100">
-                                Venta real por punto (Consolidado Corbeta Centro, prueba local). El cruce por NIT no
-                                resuelve ~12% de las filas de venta — un "—" no siempre significa que la tienda no
-                                compró.
+                                Venta real por punto (Consolidado Corbeta Centro, prueba local). Toda venta queda
+                                atribuida a una tienda, así que un "—" sí significa que no compró ese mes; lo que
+                                falta en 1,3% de las filas es el detalle de producto, no el cliente.
                               </p>
                             </div>
                           )}

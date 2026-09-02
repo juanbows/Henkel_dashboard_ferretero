@@ -14,6 +14,7 @@ clientes. Visitas/productos/ventas quedan para una siguiente pasada.
 """
 
 import csv
+import datetime
 import glob
 import re
 from collections import Counter, defaultdict
@@ -130,10 +131,44 @@ def ruta_desde_nombre_hoja(sheet_name):
     return f"ESF-D-{m.group(1)}" if m else None
 
 
+def _norm_encabezado(h):
+    """Encabezado comparable: mayusculas y '_' equivalente a espacio.
+
+    Los Ruteros los arma una persona distinta cada mes y el nombre de la
+    columna varia ("FECHA_EJECUCION", "FECHA EJECUCION", "Fecha ejecucion").
+    Comparar literal hacia que un guion bajo de diferencia descartara el mes
+    entero de una ruta EN SILENCIO -- asi se perdio junio 2026 de las rutas
+    009/010/011 (auditoria 2026-09-02).
+    """
+    return re.sub(r"[\s_]+", " ", str(h).strip().upper())
+
+
 def buscar(idx, *candidatos):
+    idx_norm = {_norm_encabezado(k): v for k, v in idx.items()}
     for c in candidatos:
-        if c in idx:
-            return idx[c]
+        clave = _norm_encabezado(c)
+        if clave in idx_norm:
+            return idx_norm[clave]
+    return None
+
+
+def a_fecha(v):
+    """date desde celda de Excel: objeto fecha o texto ISO/dd-mm-aaaa.
+
+    Algunos archivos traen la fecha como TEXTO ('2026-06-18'), no como celda
+    de fecha. Antes se descartaban por no tener .strftime.
+    """
+    if isinstance(v, datetime.datetime):
+        return v.date()
+    if isinstance(v, datetime.date):
+        return v
+    if isinstance(v, str):
+        t = v.strip()
+        for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d"):
+            try:
+                return datetime.datetime.strptime(t, fmt).date()
+            except ValueError:
+                pass
     return None
 
 
@@ -171,7 +206,7 @@ for mes in MESES_RUTEROS:
                 continue
 
             if tipo == "SGI_LEGACY":
-                fcol = buscar(idx, "FECHA_EJECUCION", "Fecha ejecucion", "Fecha_ejecucion")
+                fcol = buscar(idx, "FECHA_EJECUCION", "Fecha ejecucion", "Fecha_ejecucion", "FECHA PROGRAMADA")
                 ocol = buscar(idx, "ORDEN_VISITA", "ORDEN_RUTA", "Consecutivo", "Orden")
                 scol = buscar(idx, "SELL OUT")
                 latcol = loncol = None
@@ -498,10 +533,12 @@ for file_pos, r in enumerate(ruteros_rows):
     if orden is None:
         sin_orden += 1
         continue
-    if not hasattr(fecha, "strftime"):
+    fecha = a_fecha(fecha)
+    if fecha is None:
         # celda con un numero crudo en vez de fecha (dato corrupto en el
         # Excel fuente, no un serial de Excel valido: decodificado da un
         # siglo sin sentido). Se descarta en vez de inventar una fecha.
+        # a_fecha() ya acepta fecha real y texto ISO/dd-mm-aaaa.
         fecha_invalida += 1
         continue
     fecha_str = fecha.strftime("%Y-%m-%d")

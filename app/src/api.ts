@@ -51,12 +51,15 @@ export type ClienteResumen = {
   monto_ultima_compra: number | null;
   visitas_sin_venta: number;
   meses_consecutivos_comprando: number;
+  lat: number | null; // null en las ~200 tiendas sin geocodificar todavia
+  lon: number | null;
 };
 export type ProductoCompra = { producto: string; marca: string | null; cantidad: number; valor: number | null };
 export type ClienteDetalle = ClienteResumen & {
   productosUltimaCompra: ProductoCompra[];
   productosSugeridos: ProductoCompra[];
   serieMensual: { mes: string; valor_total: number }[];
+  distribucionCategoria: { categoria: string; valor: number }[];
 };
 
 // Un 404 significa "esta consulta puntual no tiene datos" (ej. un día real

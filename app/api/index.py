@@ -400,6 +400,13 @@ def detalle_cliente(cliente_id: int):
     monto/productos pueden salir vacios aunque la tienda si haya comprado,
     si esa compra puntual no resolvio a este cliente.
 
+    distribucionCategoria: venta historica repartida por categoria de
+    producto (v_ventas_cliente_categoria), para el grafico de dona del
+    panel. Ojo: hasta 2026-08-31 "Sin categoria" era el bucket mas grande
+    de la base por 9 productos mal enlazados (ver migracion
+    20260831180000) -- si vuelve a aparecer grande, sospechar del ETL
+    antes que del negocio.
+
     productosSugeridos: productos que este cliente compra recurrentemente
     en su historial real (v_ventas_cliente_producto, todo el tiempo) pero
     que NO llevo en su ultima compra -- no es una prediccion inventada, es
@@ -451,7 +458,22 @@ def detalle_cliente(cliente_id: int):
         .data
     )
 
-    return {**resumen, "productosUltimaCompra": productos, "productosSugeridos": productos_sugeridos, "serieMensual": serie}
+    distribucion_categoria = (
+        supabase.table("v_ventas_cliente_categoria")
+        .select("categoria,valor")
+        .eq("cliente_id", cliente_id)
+        .order("valor", desc=True)
+        .execute()
+        .data
+    )
+
+    return {
+        **resumen,
+        "productosUltimaCompra": productos,
+        "productosSugeridos": productos_sugeridos,
+        "serieMensual": serie,
+        "distribucionCategoria": [d for d in distribucion_categoria if (d["valor"] or 0) > 0],
+    }
 
 
 @app.get("/api/clientes/{cliente_id}/productos-mes")
