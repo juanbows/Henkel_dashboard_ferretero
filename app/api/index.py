@@ -77,11 +77,24 @@ def health():
     return {"status": "ok"}
 
 
+# Rutas ocultas en la UI por ahora (instruccion del usuario, 2026-09-02).
+# ESF-D-012 es la ruta de distribuidores/papelera: 123 mayoristas visitados
+# ~29 veces cada uno y CERO venta en todo el historico, porque el archivo de
+# sell-out no cubre ese canal. Se veia como 0% de productividad, que es
+# enganoso -- no es que no vendan, es que esa venta no se mide aca.
+#
+# Solo se oculta de la UI: los datos siguen intactos y los endpoints por
+# codigo de ruta siguen respondiendo si se los llama directo. Para volver a
+# mostrarla, vaciar este set.
+RUTAS_OCULTAS = {"ESF-D-012"}
+
+
 @app.get("/api/rutas")
 def listar_rutas():
-    """Rutas reales con su conteo de puntos de venta (v_rutas_resumen)."""
+    """Rutas reales con su conteo de puntos de venta (v_rutas_resumen),
+    sin las de RUTAS_OCULTAS."""
     resp = supabase.table("v_rutas_resumen").select("*").execute()
-    return resp.data
+    return [r for r in resp.data if r["codigo_ruta"] not in RUTAS_OCULTAS]
 
 
 @app.get("/api/resumen")
@@ -131,6 +144,34 @@ def puntos_venta(
         return q.eq("codigo_ruta", ruta) if ruta else q
 
     filas = _fetch_todas_las_filas(query)
+
+    # Sin filtro de ruta, v_puntos_venta etiqueta a cada cliente con su
+    # asignacion MAS RECIENTE, que puede ser una ruta oculta aunque el
+    # cliente tambien pertenezca a una visible (pasa con 1 de los 123 de
+    # ESF-D-012). Por eso no alcanza con descartar por codigo_ruta: solo se
+    # esconde al cliente si TODAS sus rutas estan ocultas.
+    if RUTAS_OCULTAS and not ruta:
+        candidatos = [f["cliente_id"] for f in filas if f["codigo_ruta"] in RUTAS_OCULTAS]
+        rescatados: dict[int, str] = {}
+        if candidatos:
+            visibles = _fetch_todas_las_filas(
+                lambda: supabase.table("v_ruta_puntos_historial")
+                .select("cliente_id,codigo_ruta")
+                .in_("cliente_id", candidatos)
+            )
+            for v in visibles:
+                if v["codigo_ruta"] not in RUTAS_OCULTAS:
+                    rescatados.setdefault(v["cliente_id"], v["codigo_ruta"])
+        filtradas = []
+        for f in filas:
+            if f["codigo_ruta"] not in RUTAS_OCULTAS:
+                filtradas.append(f)
+            elif f["cliente_id"] in rescatados:
+                # Se queda, pero con su ruta visible: dejarle la etiqueta de
+                # la ruta oculta mostraria en el popup una ruta que la UI ya
+                # no lista.
+                filtradas.append({**f, "codigo_ruta": rescatados[f["cliente_id"]]})
+        filas = filtradas
 
     features = [
         {

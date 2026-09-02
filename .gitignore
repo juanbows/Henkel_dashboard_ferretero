@@ -46,3 +46,6 @@ __pycache__/
 
 # Metadata de descarga de Windows (NTFS Alternate Data Stream)
 *:Zone.Identifier
+
+# Respaldos de producción — contienen NIT/nombre/dirección de clientes reales
+backup_prod_*/
