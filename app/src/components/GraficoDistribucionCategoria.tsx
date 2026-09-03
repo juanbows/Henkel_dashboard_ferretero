@@ -3,14 +3,30 @@ import { useState } from "react";
 // Orden fijo de color por categoría: una categoría conserva SIEMPRE su hue,
 // sin importar en qué puesto quede para esta tienda puntual -- si el color
 // siguiera al ranking, comparar dos tiendas entre sí sería engañoso.
-// Los hues salen de la paleta Henkel, corridos lo mínimo para pasar los
-// chequeos de daltonismo/contraste (el naranja y el verde de marca puros
-// fallan banda de luminosidad y piso de croma sobre fondo claro).
+//
+// Los hues salen de la marca real que domina cada categoría (>=90% de la
+// venta de esa categoría es de esa marca, ver conteo real antes de fijarlos)
+// -- no son un color arbitrario, buscan que el vendedor reconozca el envase
+// de un vistazo:
+//   MONTAJE      -> Pattex  (100% Pattex): amarillo #FFD500, tomado a pixel
+//                   exacto del logo oficial (Wikimedia Commons).
+//   SELLADORES   -> Sista   (~90% Sista): aguamarina #009D98, tomado del
+//                   CSS del sitio oficial sista-selladores.com (Henkel).
+//   INSTANTANEOS -> Loctite (100% Loctite): rojo -- se reusa el mismo
+//                   --color-brand-red de la app (#E1000F), que ya es un
+//                   rojo Henkel/Loctite (el SVG oficial de Loctite en
+//                   Wikimedia Commons literalmente declara fill:red).
+//   REPARADORES  -> Loctite tambien (100%): incompatible compartir el mismo
+//                   rojo que Instantaneos (quedarian dos arcos identicos),
+//                   asi que se usa un rojo mas oscuro/vinotinto de la misma
+//                   familia -- sigue leyendose "Loctite" sin confundirse.
+// PVC/PVA/CONTACTO quedan fuera de este mapeo (buscar su color de marca
+// real -- Tangit -- no dio una fuente confiable) y caen en el gris "Otros".
 const COLOR_CATEGORIA: Record<string, string> = {
-  MONTAJE: "#005FBE",
-  SELLADORES: "#E1000F",
-  INSTANTANEOS: "#C97F00",
-  REPARADORES: "#2E8B67",
+  MONTAJE: "#FFD500",
+  SELLADORES: "#009D98",
+  INSTANTANEOS: "#E1000F",
+  REPARADORES: "#7A1B26",
 };
 const COLOR_OTROS = "#9CA3AF";
 const SUPERFICIE = "#FFFFFF";
@@ -48,8 +64,10 @@ const arco = (cx: number, cy: number, inicio: number, fin: number) => {
  * indistinguibles y la cola de categorías chicas no aporta lectura. */
 export function GraficoDistribucionCategoria({
   distribucion,
+  etiquetaCentro = "venta histórica",
 }: {
   distribucion: { categoria: string; valor: number }[];
+  etiquetaCentro?: string;
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
@@ -129,7 +147,7 @@ export function GraficoDistribucionCategoria({
             {formatoCOPCompacto(activo ? activo.valor : total)}
           </text>
           <text x={cx} y={cy + 12} textAnchor="middle" fontSize={8} fill="#6E767C">
-            {activo ? `${Math.round((activo.valor / total) * 100)}% del total` : "venta histórica"}
+            {activo ? `${Math.round((activo.valor / total) * 100)}% del total` : etiquetaCentro}
           </text>
         </svg>
 

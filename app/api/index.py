@@ -452,7 +452,10 @@ def detalle_cliente(cliente_id: int):
     en su historial real (v_ventas_cliente_producto, todo el tiempo) pero
     que NO llevo en su ultima compra -- no es una prediccion inventada, es
     "esto es lo que suele comprar y no llevo la ultima vez" (decision
-    2026-08-31). Se ordena por valor historico acumulado.
+    2026-08-31). Se ordena por peso historico total, pero cantidad/valor de
+    cada producto son el PROMEDIO por compra (suma / veces comprado,
+    ignorando devoluciones) -- no el acumulado de todo el historial, que
+    exageraba el numero (decision 2026-09-03).
     """
     resumen = supabase.table("v_clientes_resumen").select("*").eq("cliente_id", cliente_id).execute().data
     if not resumen:
@@ -471,24 +474,48 @@ def detalle_cliente(cliente_id: int):
             .data
         )
 
+    # v_ventas_cliente_producto ya agrupa por (cliente, fecha, producto): cada
+    # fila de historial_productos es una compra real distinta de ese producto,
+    # asi que contar filas = contar veces comprado, sin necesidad de traer
+    # fecha_pedido aparte.
     historial_productos = _fetch_todas_las_filas(
         lambda: supabase.table("v_ventas_cliente_producto")
         .select("producto,marca,cantidad,valor")
         .eq("cliente_id", cliente_id)
     )
     en_ultima_compra = {p["producto"] for p in productos}
-    acumulado_por_producto: dict[str, dict] = {}
+    agregado_por_producto: dict[str, dict] = {}
     for p in historial_productos:
         if p["producto"] in en_ultima_compra:
             continue
-        acc = acumulado_por_producto.setdefault(p["producto"], {"producto": p["producto"], "marca": p["marca"], "cantidad": 0, "valor": 0})
+        valor = p["valor"] or 0
+        # Una devolucion (fila negativa) no es "una vez que lo llevo" -- se
+        # descarta de la cuenta y de la suma, no solo se neteria (decision
+        # 2026-09-03: el sugerido debe reflejar compra real, no un neto que
+        # una devolucion grande puede incluso volver negativo).
+        if valor <= 0:
+            continue
+        acc = agregado_por_producto.setdefault(
+            p["producto"], {"producto": p["producto"], "marca": p["marca"], "cantidad": 0, "valor": 0, "veces": 0}
+        )
         acc["cantidad"] += p["cantidad"] or 0
-        acc["valor"] += p["valor"] or 0
-    productos_sugeridos = sorted(
-        (p for p in acumulado_por_producto.values() if p["valor"] and p["valor"] > 0),
-        key=lambda p: p["valor"],
-        reverse=True,
-    )[:5]
+        acc["valor"] += valor
+        acc["veces"] += 1
+    # El orden sigue siendo por peso historico total (que tanto le importa
+    # este producto a esta tienda), pero lo que se MUESTRA por producto es el
+    # promedio real por compra -- lo que suele llevar en una visita típica,
+    # segun cuantas veces y cuanto llevo cada vez -- no la suma de todo el
+    # historial (eso exageraba el numero: sonaba a "va a comprar un monton").
+    productos_sugeridos = [
+        {
+            "producto": p["producto"],
+            "marca": p["marca"],
+            "cantidad": round(p["cantidad"] / p["veces"]),
+            "valor": round(p["valor"] / p["veces"]),
+            "vecesComprado": p["veces"],
+        }
+        for p in sorted(agregado_por_producto.values(), key=lambda p: p["valor"], reverse=True)
+    ][:5]
 
     serie = (
         supabase.table("v_ventas_cliente_mes")

@@ -28,6 +28,25 @@ const formatoCOP = (n: number) => `$${Math.round(n).toLocaleString("es-CO")}`;
 const UMBRAL_VISITAS_SIN_VENTA = 8;
 const UMBRAL_RACHA_POSITIVA = 5;
 
+// Dentro de cada alerta, la severidad tambien se distingue por color -- no
+// toda "visitas sin venta" pesa igual (8 que 55), y agruparlas en un solo
+// rojo esconde la urgencia real. Cortes tomados de la distribucion real
+// (ver conteos): la mayoria cae en 8-11, un tramo medio en 12-19, y una cola
+// larga de 20+ que sí amerita el rojo de marca.
+type NivelAlerta = "atencion" | "riesgo" | "critico" | "constante" | "leal" | "excepcional";
+
+const ESTILO_ALERTA: Record<NivelAlerta, string> = {
+  atencion: "bg-amber-500/10 text-amber-600",
+  riesgo: "bg-orange-500/10 text-orange-600",
+  critico: "bg-brand-red/10 text-brand-red",
+  constante: "bg-emerald-400/10 text-emerald-600",
+  leal: "bg-emerald-600/10 text-emerald-700",
+  excepcional: "bg-brand-green/10 text-brand-green",
+};
+
+const nivelVisitasSinVenta = (n: number): NivelAlerta => (n >= 20 ? "critico" : n >= 12 ? "riesgo" : "atencion");
+const nivelRachaPositiva = (n: number): NivelAlerta => (n >= 15 ? "excepcional" : n >= 8 ? "leal" : "constante");
+
 // Misma barra horizontal de producto (nombre + marca + valor + unidades),
 // reusada para "última compra", "sugeridos" y "productos de un mes
 // clickeado" -- evita triplicar el markup para el mismo patrón visual.
@@ -57,7 +76,12 @@ function ListaProductos({ productos, vacio }: { productos: ProductoCompra[]; vac
                 style={{ width: `${Math.max(4, (Math.abs(p.valor ?? 0) / maxAbs) * 100)}%` }}
               />
             </div>
-            <div className="text-[10px] text-gray-400 mt-0.5">{Math.abs(p.cantidad)} unidades</div>
+            <div className="text-[10px] text-gray-400 mt-0.5">
+              {Math.abs(p.cantidad)} unidades
+              {p.vecesComprado != null && (
+                <span> · promedio de {p.vecesComprado} {p.vecesComprado === 1 ? "compra" : "compras"}</span>
+              )}
+            </div>
           </div>
         );
       })}
@@ -77,15 +101,17 @@ function frecuenciaCompra(serieMensual: { mes: string; valor_total: number }[]) 
 
 function AlertaTienda({ cliente }: { cliente: ClienteResumen }) {
   if (cliente.visitas_sin_venta >= UMBRAL_VISITAS_SIN_VENTA) {
+    const nivel = nivelVisitasSinVenta(cliente.visitas_sin_venta);
     return (
-      <span className="inline-flex items-center gap-1 bg-brand-red/10 text-brand-red text-[11px] font-medium px-2 py-1 rounded-full whitespace-nowrap">
+      <span className={`inline-flex items-center gap-1 ${ESTILO_ALERTA[nivel]} text-[11px] font-medium px-2 py-1 rounded-full whitespace-nowrap`}>
         <AlertTriangle size={11} /> {cliente.visitas_sin_venta} visitas sin venta
       </span>
     );
   }
   if (cliente.meses_consecutivos_comprando >= UMBRAL_RACHA_POSITIVA) {
+    const nivel = nivelRachaPositiva(cliente.meses_consecutivos_comprando);
     return (
-      <span className="inline-flex items-center gap-1 bg-brand-green/10 text-brand-green text-[11px] font-medium px-2 py-1 rounded-full whitespace-nowrap">
+      <span className={`inline-flex items-center gap-1 ${ESTILO_ALERTA[nivel]} text-[11px] font-medium px-2 py-1 rounded-full whitespace-nowrap`}>
         <Flame size={11} /> {cliente.meses_consecutivos_comprando} meses seguidos comprando
       </span>
     );
@@ -153,15 +179,15 @@ export function SalesView({ mes }: { mes: string }) {
   }, []);
 
   useEffect(() => {
-    if (!ruta) {
-      setClientes([]);
-      return;
-    }
+    // Sin ruta: trae TODOS los clientes activos, para que la busqueda por
+    // nombre/NIT funcione de entrada sin tener que elegir un ESF primero
+    // (decision 2026-09-03). Con ruta: mismo filtro de siempre por rutero
+    // real del mes.
     let cancelado = false;
     setCargando(true);
     setErrorApi(null);
     setExpandido(null);
-    fetchClientes(ruta, mes)
+    fetchClientes(ruta || undefined, ruta ? mes : undefined)
       .then((c) => {
         if (!cancelado) setClientes(c);
       })
@@ -199,7 +225,11 @@ export function SalesView({ mes }: { mes: string }) {
       .finally(() => setDetalleCargando(false));
   };
 
-  const clientesFiltrados = clientes.filter((c) => c.nombre.toLowerCase().includes(busqueda.toLowerCase()));
+  const clientesFiltrados = clientes.filter((c) => {
+    const q = busqueda.trim().toLowerCase();
+    if (!q) return true;
+    return c.nombre.toLowerCase().includes(q) || (c.nit ?? "").toLowerCase().includes(q);
+  });
 
   return (
     <div className="flex-1 p-10 overflow-y-auto bg-surface">
@@ -224,34 +254,33 @@ export function SalesView({ mes }: { mes: string }) {
               </option>
             ))}
           </select>
-          {ruta && (
-            <div className="relative flex-1 max-w-sm">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar tienda por nombre…"
-                className="w-full border border-gray-200 rounded-md pl-8 pr-3 py-2.5 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua shadow-sm"
-              />
-            </div>
-          )}
-          {ruta && (
-            <span className="text-xs text-gray-400 self-center ml-auto">
-              {clientesFiltrados.length} de {clientes.length} tiendas
-            </span>
-          )}
+          <div className="relative flex-1 max-w-sm">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar tienda por nombre o NIT…"
+              className="w-full border border-gray-200 rounded-md pl-8 pr-3 py-2.5 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua shadow-sm"
+            />
+          </div>
+          <span className="text-xs text-gray-400 self-center ml-auto">
+            {clientesFiltrados.length} de {clientes.length} tiendas
+          </span>
         </div>
 
         <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
-          {!ruta && <div className="p-12 text-sm text-gray-400 text-center">Elegí una ruta arriba para ver sus tiendas.</div>}
-          {ruta && errorApi && <div className="p-4 text-xs text-brand-red">No se pudo cargar ({errorApi}).</div>}
-          {ruta && cargando && <div className="p-12 text-sm text-gray-400 text-center">Cargando tiendas…</div>}
-          {ruta && !cargando && !errorApi && clientesFiltrados.length === 0 && (
+          {errorApi && <div className="p-4 text-xs text-brand-red">No se pudo cargar ({errorApi}).</div>}
+          {cargando && <div className="p-12 text-sm text-gray-400 text-center">Cargando tiendas…</div>}
+          {!cargando && !errorApi && clientesFiltrados.length === 0 && (
             <div className="p-12 text-sm text-gray-400 text-center">
-              {clientes.length === 0 ? `Sin rutero real cargado para ${ruta} en este mes.` : "Sin resultados para esa búsqueda."}
+              {clientes.length === 0
+                ? ruta
+                  ? `Sin rutero real cargado para ${ruta} en este mes.`
+                  : "Sin tiendas activas."
+                : "Sin resultados para esa búsqueda."}
             </div>
           )}
-          {ruta && !cargando && clientesFiltrados.length > 0 && (
+          {!cargando && clientesFiltrados.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-gray-50/70 text-gray-400 border-b border-gray-100">
@@ -306,7 +335,17 @@ export function SalesView({ mes }: { mes: string }) {
                           <tr>
                             <td colSpan={8} className="bg-gray-50/70 px-6 py-4">
                               {detalleCargando && !detalle && <div className="text-xs text-gray-400 py-4">Cargando detalle…</div>}
-                              {detalle && detalle.cliente_id === c.cliente_id && (
+                              {detalle && detalle.cliente_id === c.cliente_id && (() => {
+                                const frec = frecuenciaCompra(detalle.serieMensual);
+                                // Meses con venta neta positiva -- si un mes quedo en $0 o negativo
+                                // (una devolucion pesada), no cuenta como "mes de venta" para el
+                                // promedio, igual que ya no cuenta para "Frecuencia de compra".
+                                const mesesConVenta = Math.max(1, frec?.conCompra ?? 1);
+                                const distribucionPromedio = detalle.distribucionCategoria.map((d) => ({
+                                  ...d,
+                                  valor: d.valor / mesesConVenta,
+                                }));
+                                return (
                                 <div className="grid grid-cols-12 gap-6">
                                   <div className="col-span-12 lg:col-span-5">
                                     {c.direccion && (
@@ -380,7 +419,6 @@ export function SalesView({ mes }: { mes: string }) {
                                           <Calendar size={11} /> Frecuencia de compra
                                         </div>
                                         {(() => {
-                                          const frec = frecuenciaCompra(detalle.serieMensual);
                                           if (!frec || frec.conCompra === 0) {
                                             return <div className="text-sm font-semibold text-gray-400 mt-0.5">Sin historial</div>;
                                           }
@@ -397,16 +435,18 @@ export function SalesView({ mes }: { mes: string }) {
                                         })()}
                                       </div>
                                     </div>
-                                    <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2 flex items-center gap-1.5">
-                                      <Package size={12} /> Productos de la última compra
+                                    <div className="text-[13px] font-bold uppercase tracking-wider text-gray-600 mb-2 flex items-center gap-1.5">
+                                      <Package size={14} /> Productos de la última compra
                                     </div>
                                     <ListaProductos
                                       productos={detalle.productosUltimaCompra}
                                       vacio="Sin productos atribuibles a esta tienda."
                                     />
 
-                                    <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1 mt-4 flex items-center gap-1.5">
-                                      <Package size={12} /> Sugeridos para la próxima visita
+                                    <div className="border-t border-gray-200 mt-4 pt-4">
+                                      <div className="text-[13px] font-bold uppercase tracking-wider text-gray-600 mb-1 flex items-center gap-1.5">
+                                        <Package size={14} /> Sugeridos para la próxima visita
+                                      </div>
                                     </div>
                                     <p className="text-[11px] text-gray-500 mb-2 leading-relaxed">
                                       {detalle.ultima_compra ? (
@@ -425,8 +465,9 @@ export function SalesView({ mes }: { mes: string }) {
                                     <p className="text-[10px] text-gray-400 mt-1.5 leading-relaxed">
                                       Van ordenados por lo que más le compró históricamente, así arriba queda lo que
                                       más peso tiene para esta tienda. <span className="font-medium">El monto y las
-                                      unidades son su acumulado de todo el historial, no una cantidad a pedir.</span>{" "}
-                                      Nada de esto es una predicción: sale de sus propias compras.
+                                      unidades son el promedio real por compra (cuánto lleva cada vez que lo pide,
+                                      ignorando devoluciones) — no la suma de todo el historial ni una cantidad a
+                                      pedir.</span> Nada de esto es una predicción: sale de sus propias compras.
                                     </p>
                                   </div>
                                   <div className="col-span-12 lg:col-span-7">
@@ -438,10 +479,13 @@ export function SalesView({ mes }: { mes: string }) {
                                       />
                                     </div>
                                     <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2 mt-4">
-                                      Distribución por categoría
+                                      Distribución por categoría — promedio mensual
                                     </div>
                                     <div className="bg-white rounded-lg border border-gray-100 p-3">
-                                      <GraficoDistribucionCategoria distribucion={detalle.distribucionCategoria} />
+                                      <GraficoDistribucionCategoria
+                                        distribucion={distribucionPromedio}
+                                        etiquetaCentro="promedio mensual"
+                                      />
                                     </div>
 
                                     {mesProductos && (
@@ -460,7 +504,8 @@ export function SalesView({ mes }: { mes: string }) {
                                     )}
                                   </div>
                                 </div>
-                              )}
+                                );
+                              })()}
                             </td>
                           </tr>
                         )}

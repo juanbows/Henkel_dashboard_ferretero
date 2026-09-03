@@ -42,6 +42,7 @@ export type ParadasDelDia = {
 export type ClienteResumen = {
   cliente_id: number;
   nombre: string;
+  nit: string | null;
   direccion: string | null;
   zona: string | null;
   codigo_ruta: string | null;
@@ -54,7 +55,16 @@ export type ClienteResumen = {
   lat: number | null; // null en las ~200 tiendas sin geocodificar todavia
   lon: number | null;
 };
-export type ProductoCompra = { producto: string; marca: string | null; cantidad: number; valor: number | null };
+export type ProductoCompra = {
+  producto: string;
+  marca: string | null;
+  cantidad: number;
+  valor: number | null;
+  // Solo viene en productosSugeridos: cuantas veces compro este producto
+  // realmente (cantidad/valor ya son el promedio por esas veces, no un
+  // acumulado) -- ver GraficoDistribucionCategoria/ListaProductos.
+  vecesComprado?: number;
+};
 export type ClienteDetalle = ClienteResumen & {
   productosUltimaCompra: ProductoCompra[];
   productosSugeridos: ProductoCompra[];
@@ -97,8 +107,16 @@ export const fetchRutero = (codigoRuta: string) =>
   obtener<DiaRutero[]>(`/api/rutas/${encodeURIComponent(codigoRuta)}/rutero`);
 export const fetchParadas = (codigoRuta: string, fecha: string) =>
   obtener<ParadasDelDia>(`/api/rutas/${encodeURIComponent(codigoRuta)}/paradas?fecha=${encodeURIComponent(fecha)}`);
-export const fetchClientes = (ruta: string, mes: string) =>
-  obtener<ClienteResumen[]>(`/api/clientes?ruta=${encodeURIComponent(ruta)}&mes=${encodeURIComponent(mes)}`);
+// Sin ruta: todos los clientes activos (habilita la busqueda global por
+// nombre/NIT sin tener que elegir un ESF primero). El backend ya soporta
+// esto -- `ruta` y `mes` son opcionales en /api/clientes.
+export const fetchClientes = (ruta?: string, mes?: string) => {
+  const params = new URLSearchParams();
+  if (ruta) params.set("ruta", ruta);
+  if (ruta && mes) params.set("mes", mes);
+  const query = params.toString();
+  return obtener<ClienteResumen[]>(`/api/clientes${query ? `?${query}` : ""}`);
+};
 export const fetchClienteDetalle = (clienteId: number) =>
   obtener<ClienteDetalle>(`/api/clientes/${clienteId}/detalle`);
 export const fetchProductosMesCliente = (clienteId: number, mes: string) =>

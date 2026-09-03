@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { X, ChevronRight, ChevronDown, MapPin, TrendingUp, TrendingDown } from "lucide-react";
-import { fetchRutero, fetchParadas, SinDatosError, type DiaRutero, type ParadasDelDia } from "../api";
+import { fetchRutero, fetchParadas, SinDatosError, type DiaRutero, type ParadasDelDia, type ParadaDia } from "../api";
 import { MESES_DISPONIBLES } from "../data/datosEjemplo";
 
 const formatoCOP = (n: number) => `$${Math.round(n).toLocaleString("es-CO")}`;
@@ -11,6 +11,34 @@ const formatoMesCorto = (iso: string) => {
 };
 
 const nombresDia = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+
+type Semaforo = "verde" | "amarillo" | "rojo";
+
+// Meses transcurridos entre la última compra real y el mes de la parada que
+// se está viendo -- no "hoy": esto es una vista histórica, así que "cuánto
+// lleva sin comprar" se mide contra el mes de esa parada puntual, igual que
+// ya hace compraEsteMes/ultimaCompraAntesMes en el backend (paradas_de_ruta).
+// null = nunca compró (peor caso que cualquier gap numérico).
+const mesesSinComprar = (p: ParadaDia, mesReferencia: string): number | null => {
+  if (p.compraEsteMes) return 0;
+  if (!p.ultimaCompraAntesMes) return null;
+  const [ay, am] = mesReferencia.slice(0, 7).split("-").map(Number);
+  const [by, bm] = p.ultimaCompraAntesMes.slice(0, 7).split("-").map(Number);
+  return (ay - by) * 12 + (am - bm);
+};
+
+const SEMAFORO_ESTILO: Record<Semaforo, { punto: string; etiqueta: string }> = {
+  verde: { punto: "bg-emerald-500", etiqueta: "Compró dentro de los últimos 3 meses" },
+  amarillo: { punto: "bg-amber-400", etiqueta: "Sin comprar hace más de 3 meses" },
+  rojo: { punto: "bg-red-500", etiqueta: "Sin comprar hace más de 6 meses, o nunca" },
+};
+
+const semaforoParada = (p: ParadaDia, mesReferencia: string): Semaforo => {
+  const meses = mesesSinComprar(p, mesReferencia);
+  if (meses === null || meses > 6) return "rojo";
+  if (meses > 3) return "amarillo";
+  return "verde";
+};
 
 export function DetalleRutaPanel({
   esf,
@@ -230,7 +258,7 @@ export function DetalleRutaPanel({
                               ruta) -- sirve para juzgar tendencia real y como meta de
                               referencia, reemplaza el gráfico de tendencia (decisión 2026-08-31). */}
                           <div className="flex items-center justify-between mb-2">
-                            <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                            <div className="text-[13px] font-bold uppercase tracking-wider text-gray-600">
                               Rendimiento de estas paradas, mes a mes
                             </div>
                             {metaReferencia > 0 && mesActualRendimiento && (
@@ -271,8 +299,8 @@ export function DetalleRutaPanel({
                             </>
                           )}
 
-                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2 mt-3">
-                            <MapPin size={12} />
+                          <div className="flex items-center gap-1.5 text-[13px] font-bold uppercase tracking-wider text-gray-600 mb-2 mt-3">
+                            <MapPin size={14} />
                             {paradasData?.extraRuta ? "Venta real sin visita agendada" : "Productividad de las paradas"}
                             {paradasData ? ` — ${paradasData.paradas.length} ${paradasData.extraRuta ? "clientes" : "puntos"}` : ""}
                           </div>
@@ -296,10 +324,13 @@ export function DetalleRutaPanel({
                                     <th className="text-left font-semibold uppercase tracking-wider px-2.5 py-1.5">PDV</th>
                                     <th className="text-right font-semibold uppercase tracking-wider px-2.5 py-1.5">Compró este mes</th>
                                     <th className="text-right font-semibold uppercase tracking-wider px-2.5 py-1.5">Última compra antes</th>
+                                    <th className="w-6 px-1 py-1.5" title="Alerta de inactividad" />
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-50">
-                                  {paradasData.paradas.map((p) => (
+                                  {paradasData.paradas.map((p) => {
+                                    const semaforo = semaforoParada(p, d.fecha);
+                                    return (
                                     <tr key={p.clienteId} className="bg-white text-gray-600">
                                       <td className="px-2.5 py-1.5 whitespace-nowrap">
                                         {p.orden !== null && (
@@ -324,14 +355,28 @@ export function DetalleRutaPanel({
                                           <span className="text-gray-400 italic">sin compras previas</span>
                                         )}
                                       </td>
+                                      <td className="w-6 px-1 py-1.5 text-center">
+                                        <span
+                                          className={`inline-block w-2 h-2 rounded-full ${SEMAFORO_ESTILO[semaforo].punto}`}
+                                          title={SEMAFORO_ESTILO[semaforo].etiqueta}
+                                        />
+                                      </td>
                                     </tr>
-                                  ))}
+                                    );
+                                  })}
                                 </tbody>
                               </table>
                               <p className="text-[10px] text-gray-400 px-2.5 py-1.5 border-t border-gray-100">
                                 Venta real por punto (Consolidado Corbeta Centro, prueba local). Toda venta queda
                                 atribuida a una tienda, así que un "—" sí significa que no compró ese mes; lo que
                                 falta en 1,3% de las filas es el detalle de producto, no el cliente.
+                                <span className="block mt-1">
+                                  <span className="inline-flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-emerald-500" /> compró hace ≤3 meses</span>
+                                  {" · "}
+                                  <span className="inline-flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-amber-400" /> hace 3-6 meses</span>
+                                  {" · "}
+                                  <span className="inline-flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-red-500" /> hace más de 6 meses o nunca</span>
+                                </span>
                               </p>
                             </div>
                           )}
