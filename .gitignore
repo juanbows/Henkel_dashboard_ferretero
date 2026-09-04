@@ -49,3 +49,12 @@ __pycache__/
 
 # Respaldos de producción — contienen NIT/nombre/dirección de clientes reales
 backup_prod_*/
+
+# Trabajo de geocodificación: caché de respuestas de Google y reportes con
+# nombre/dirección/NIT de clientes reales. El código sí va al repo; estos datos
+# no (Ley 1581). Se regeneran corriendo los scripts de supabase/etl/.
+supabase/etl/respuestas_geocoding.json
+supabase/etl/geocodificacion_completa.json
+supabase/etl/geocoding_sin_resolver.json
+supabase/etl/validacion_coordenadas.json
+supabase/etl/coordenadas_sospechosas.json
