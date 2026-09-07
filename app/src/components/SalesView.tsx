@@ -225,6 +225,11 @@ export function SalesView({ mes }: { mes: string }) {
       .finally(() => setDetalleCargando(false));
   };
 
+  // Sin ruta y sin busqueda no se lista nada: 2.881 filas de golpe no son un
+  // punto de partida util, y ademas arrancaban por los clientes de la ruta
+  // oculta (papeleria), que salen sin venta atribuida y dan una primera
+  // impresion equivocada. La busqueda global sigue funcionando sin elegir ruta.
+  const sinCriterio = !ruta && busqueda.trim() === "";
   const clientesFiltrados = clientes.filter((c) => {
     const q = busqueda.trim().toLowerCase();
     if (!q) return true;
@@ -263,15 +268,26 @@ export function SalesView({ mes }: { mes: string }) {
               className="w-full border border-gray-200 rounded-md pl-8 pr-3 py-2.5 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua shadow-sm"
             />
           </div>
-          <span className="text-xs text-gray-400 self-center ml-auto">
-            {clientesFiltrados.length} de {clientes.length} tiendas
-          </span>
+          {!sinCriterio && (
+            <span className="text-xs text-gray-400 self-center ml-auto">
+              {clientesFiltrados.length} de {clientes.length} tiendas
+            </span>
+          )}
         </div>
 
         <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
           {errorApi && <div className="p-4 text-xs text-brand-red">No se pudo cargar ({errorApi}).</div>}
           {cargando && <div className="p-12 text-sm text-gray-400 text-center">Cargando tiendas…</div>}
-          {!cargando && !errorApi && clientesFiltrados.length === 0 && (
+          {!cargando && !errorApi && sinCriterio && (
+            <div className="p-12 text-center">
+              <Search size={22} className="mx-auto text-gray-300 mb-3" />
+              <p className="text-sm text-gray-500">Buscá una tienda por nombre o NIT, o elegí una ruta.</p>
+              <p className="text-xs text-gray-400 mt-1">
+                Hay {clientes.length.toLocaleString("es-CO")} tiendas activas; se listan al filtrar.
+              </p>
+            </div>
+          )}
+          {!cargando && !errorApi && !sinCriterio && clientesFiltrados.length === 0 && (
             <div className="p-12 text-sm text-gray-400 text-center">
               {clientes.length === 0
                 ? ruta
@@ -280,7 +296,7 @@ export function SalesView({ mes }: { mes: string }) {
                 : "Sin resultados para esa búsqueda."}
             </div>
           )}
-          {!cargando && clientesFiltrados.length > 0 && (
+          {!cargando && !sinCriterio && clientesFiltrados.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-gray-50/70 text-gray-400 border-b border-gray-100">
