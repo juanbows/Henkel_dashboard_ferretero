@@ -58,3 +58,7 @@ supabase/etl/geocodificacion_completa.json
 supabase/etl/geocoding_sin_resolver.json
 supabase/etl/validacion_coordenadas.json
 supabase/etl/coordenadas_sospechosas.json
+
+# Guiones de video: nombran tiendas concretas con sus fechas de compra para
+# poder grabar la demo. El caso KAM sí va al repo porque es solo agregado.
+Guion_Video_*.docx
