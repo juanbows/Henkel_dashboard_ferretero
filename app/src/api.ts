@@ -43,6 +43,10 @@ export type ClienteResumen = {
   cliente_id: number;
   nombre: string;
   nit: string | null;
+  // Clasificacion comercial (PLAN 2026 de la Red maestra): DIAMANTE, ORO,
+  // RECUPERAR o DISTRIBUIDOR. null en las tiendas sin ventas, que no
+  // aparecen en esa hoja y por tanto no tienen rango que mostrar.
+  rango: string | null;
   direccion: string | null;
   zona: string | null;
   codigo_ruta: string | null;

@@ -44,6 +44,35 @@ const ESTILO_ALERTA: Record<NivelAlerta, string> = {
   excepcional: "bg-brand-green/10 text-brand-green",
 };
 
+// El rango es identidad del cliente, no una señal de urgencia: va en tonos
+// apagados a proposito para no competir con la columna Alerta, que es la que
+// pide accion. DIAMANTE y ORO son nivel; RECUPERAR es un estado a trabajar;
+// DISTRIBUIDOR es canal, no desempeño, por eso queda en gris neutro.
+const ESTILO_RANGO: Record<string, string> = {
+  DIAMANTE: "bg-sky-50 text-sky-700 ring-1 ring-sky-200",
+  ORO: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",
+  RECUPERAR: "bg-rose-50 text-rose-700 ring-1 ring-rose-200",
+  DISTRIBUIDOR: "bg-gray-100 text-gray-500 ring-1 ring-gray-200",
+};
+
+function RangoTienda({ rango }: { rango: string | null }) {
+  // Sin rango = la tienda no tiene ventas, así que no está en la Red maestra.
+  // Se dice eso en el title en vez de dejar un "N/A" que no explica nada.
+  if (!rango) {
+    return (
+      <span className="text-gray-300 italic" title="Sin ventas registradas: no aparece en la Red maestra">
+        —
+      </span>
+    );
+  }
+  const estilo = ESTILO_RANGO[rango] ?? "bg-gray-100 text-gray-500 ring-1 ring-gray-200";
+  return (
+    <span className={`inline-block ${estilo} text-[10px] font-semibold tracking-wide px-2 py-0.5 rounded whitespace-nowrap`}>
+      {rango}
+    </span>
+  );
+}
+
 const nivelVisitasSinVenta = (n: number): NivelAlerta => (n >= 20 ? "critico" : n >= 12 ? "riesgo" : "atencion");
 const nivelRachaPositiva = (n: number): NivelAlerta => (n >= 15 ? "excepcional" : n >= 8 ? "leal" : "constante");
 
@@ -321,7 +350,7 @@ export function SalesView({ mes }: { mes: string }) {
                             {abierto ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                           </td>
                           <td className="px-2 py-3 text-gray-800 font-medium truncate max-w-[16rem]">{c.nombre}</td>
-                          <td className="px-2 py-3 text-gray-300 italic">N/A</td>
+                          <td className="px-2 py-3"><RangoTienda rango={c.rango} /></td>
                           <td className="px-2 py-3 text-gray-500 whitespace-nowrap">
                             {c.primera_visita ? formatoFechaCorta(c.primera_visita) : <span className="text-gray-300 italic">—</span>}
                           </td>
