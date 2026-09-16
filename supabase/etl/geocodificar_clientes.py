@@ -100,6 +100,12 @@ ZONAS_BOGOTA = {
     "MOLINOS, CIUDAD BERNA Y 20 DE JULIO", "PUENTE ARANDA",
     "RAFAEL URIBE, SANTA LUCIA, CLARET Y TUNAL", "SUBA OCCIDENTE, BILBAO, LISBOA",
     "SUBA, AURES, LAS FLORES.", "USME, SANTA LIBRADA, RESTREPO",
+    "USAQUEN, CEDRITOS, TOBERIN",
+    # Ceramiqueros Villa Nelly y CERAMIQUEROS ENGATIVA son sub-zonas de
+    # localidades de Bogota ya presentes arriba (Villa Nelly -> Kennedy,
+    # Engativa -> Engativa), solo que agrupadas por el canal ceramiquero en
+    # vez de por localidad -- no son un municipio nuevo (2026-09-16).
+    "Ceramiqueros Villa Nelly", "CERAMIQUEROS ENGATIVA",
     # MAYORISTA no es un lugar sino un canal, pero sus 16 direcciones son
     # Calles 8-15 con Carreras 16-27: el sector ferretero mayorista de
     # Ricaurte/Los Martires, Bogota.
@@ -108,6 +114,10 @@ ZONAS_BOGOTA = {
 ZONAS_MUNICIPIO = {
     "Boyaca - Duitama, Paipa": "Duitama, Boyaca",
     "Boyaca - Sogamoso": "Sogamoso, Boyaca",
+    # Mismo criterio que "Fusa, Arbelaez" -> Fusagasuga: zona combina dos
+    # municipios, se manda al principal/mas grande de los dos (2026-09-16).
+    "Boyaca - Tunja, Garagoa.": "Tunja, Boyaca",
+    "Boyaca - Chiquinquira": "Chiquinquira, Boyaca",
     "Cundinamarca - Cota, Cajica, Chia": "Cota, Cundinamarca",
     "Cundinamarca - Faca, Anolaima, Rosal": "Facatativa, Cundinamarca",
     "Cundinamarca - Mosquera, Madrid, Funza": "Mosquera, Cundinamarca",
