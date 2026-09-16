@@ -32,7 +32,7 @@ import time
 import urllib.error
 import urllib.request
 
-PROJECT_ID = "prj_iXIG1LckHz8KA8RQ8macztjm8gja"  # juanbows-projects/app
+PROJECT_ID = "prj_HsjDzqQgVAa9gMhx9c0Sh2tAxDOS"  # juanbows-projects/app (recreado 2026-09-02)
 TEAM_SLUG = "juanbows-projects"
 GITHUB_ORG = "juanbows"
 GITHUB_REPO = "Henkel_dashboard_ferretero"
@@ -115,7 +115,7 @@ def main() -> None:
         print("  (se agotó el tiempo de espera del script, pero el deploy puede seguir en curso)")
 
     if ready_state == "READY":
-        print("\nListo — https://app-two-pearl-59.vercel.app/ ya sirve este commit.")
+        print("\nListo — https://app-inky-three-44.vercel.app/ ya sirve este commit.")
     elif ready_state == "BLOCKED":
         print(
             "\nQuedó BLOCKED (el mismo bug del auto-deploy por webhook). "
