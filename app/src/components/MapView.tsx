@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { fetchPuntosVenta, fetchRecorrido, type Recorrido } from "../api";
-import { MESES_DISPONIBLES } from "../data/datosEjemplo";
 
 // Henkel Brand Hub — henkel-brand-hub.com/brand-design/colors.html
 const HK_AQUA = "#005FBE";
@@ -236,11 +235,14 @@ export function MapView({
     };
   }, [rutaSeleccionada, mes, diaSeleccionado, capasListas]);
 
-  // Redibuja la ruta trazada cuando cambia el ESF filtrado o el día elegido
-  // en el panel (DetalleRutaPanel). El recorrido real se pide al backend por
-  // ruta+fecha, bajo demanda, y se cachea en memoria por esa combinación —
-  // cada día del rutero mensual tiene datos reales propios (rutas_puntos),
-  // no solo "el mejor día".
+  // Redibuja la ruta trazada SOLO cuando hay un día puntual elegido en el
+  // panel (DetalleRutaPanel). Con ruta+mes pero sin día, el efecto de arriba
+  // ya muestra los puntos de venta del mes (sin trazado) — dibujar además el
+  // "mejor día" del mes acá hacía parecer que ESE día era lo que se estaba
+  // filtrando, cuando el usuario solo eligió ruta+mes. El recorrido real se
+  // pide al backend por ruta+fecha, bajo demanda, y se cachea en memoria por
+  // esa combinación — cada día del rutero mensual tiene datos reales propios
+  // (rutas_puntos), no solo "el mejor día".
   useEffect(() => {
     const mapa = mapaRef.current;
     if (!mapa || !capasListas) return;
@@ -248,7 +250,7 @@ export function MapView({
     const puntosSource = mapa.getSource("ruta-puntos") as maplibregl.GeoJSONSource | undefined;
     if (!lineaSource || !puntosSource) return;
 
-    if (!rutaSeleccionada) {
+    if (!rutaSeleccionada || !diaSeleccionado) {
       lineaSource.setData(RUTA_VACIA);
       puntosSource.setData(RUTA_VACIA);
       setErrorRecorrido(false);
@@ -302,18 +304,14 @@ export function MapView({
       }
     };
 
-    // Sin día elegido, el "mejor día" se busca dentro del mes filtrado (no
-    // de toda la historia) — si no, el mapa podía mostrar el trazado de un
-    // mes distinto al que dice el filtro (ej. el mejor día de julio con
-    // "Junio 2026" seleccionado arriba, aunque esa ruta no tenga junio).
-    const claveCache = `${rutaSeleccionada}|${diaSeleccionado ?? `mes:${mes}`}`;
+    const claveCache = `${rutaSeleccionada}|${diaSeleccionado}`;
     const cacheada = recorridoCacheRef.current.get(claveCache);
     if (cacheada !== undefined) {
       dibujar(cacheada);
       return;
     }
 
-    fetchRecorrido(rutaSeleccionada, diaSeleccionado ?? undefined, diaSeleccionado ? undefined : mes)
+    fetchRecorrido(rutaSeleccionada, diaSeleccionado)
       .then((r) => {
         recorridoCacheRef.current.set(claveCache, r);
         dibujar(r);
@@ -327,7 +325,7 @@ export function MapView({
     return () => {
       cancelado = true;
     };
-  }, [rutaSeleccionada, mes, diaSeleccionado, capasListas]);
+  }, [rutaSeleccionada, diaSeleccionado, capasListas]);
 
   // El mapa reacciona a cambios de tamaño del contenedor (ej. al abrir el panel de detalle).
   useEffect(() => {
@@ -353,9 +351,7 @@ export function MapView({
 
       {errorRecorrido && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-white shadow-md border border-gray-200 rounded-lg px-4 py-2 text-xs text-gray-600 max-w-sm text-center">
-          {diaSeleccionado
-            ? `No se pudo cargar el recorrido de ${rutaSeleccionada} para este día.`
-            : `${rutaSeleccionada} no tiene rutero cargado en ${MESES_DISPONIBLES.find((m) => m.valor === mes)?.etiqueta ?? mes}.`}
+          {`No se pudo cargar el recorrido de ${rutaSeleccionada} para este día.`}
         </div>
       )}
 
