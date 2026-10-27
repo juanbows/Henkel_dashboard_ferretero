@@ -2,8 +2,9 @@
 
 export const REGIONES = ["CENTRO"] as const;
 
-// Meses reales con rutero cargado (rutas_puntos.fecha_ejecucion: feb-ago 2026,
-// verificado en vivo — las 6 rutas cubren ese mismo rango). ventas.fecha_pedido
+// Meses reales con rutero cargado (rutas_puntos.fecha_ejecucion: feb-oct 2026;
+// sep-oct sin venta cargada todavía, ver
+// supabase/etl/cargas_incrementales/20261027_ruteros_sep_oct_2026_todas_regionales.sql). ventas.fecha_pedido
 // tiene historia mucho más larga (desde 2024), pero el filtro se acota a este
 // rango para que Ventas por ruta y el detalle día a día de cada ruta (que sí
 // depende de rutas_puntos) muestren siempre algo real juntos, no una mitad
@@ -18,7 +19,7 @@ const nombresMes = [
 
 function generarMesesDisponibles(): { valor: string; etiqueta: string }[] {
   const meses: { valor: string; etiqueta: string }[] = [];
-  for (let mes = 2; mes <= 8; mes++) {
+  for (let mes = 2; mes <= 10; mes++) {
     meses.push({ valor: `2026-${String(mes).padStart(2, "0")}`, etiqueta: `${nombresMes[mes - 1]} 2026` });
   }
   return meses.reverse(); // más reciente primero
