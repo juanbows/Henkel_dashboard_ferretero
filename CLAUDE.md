@@ -1,0 +1,22 @@
+# Notas para trabajar en este repo
+
+Antes de tocar datos o hacer un deploy, leer `docs/estado-y-continuidad.md`. Ahí está
+el estado de la base, los pendientes y las reglas acordadas con el usuario.
+
+Reglas que no se cambian sin preguntar:
+
+- La venta ya cargada en `ventas` no se recarga ni se corrige. Solo se cargan periodos
+  nuevos.
+- Los ruteros de noviembre de 2026 y los pedidos gestionados no se cargan hasta que el
+  usuario lo pida.
+- No usar `supabase db push`. Las migraciones y cargas se aplican con
+  `supabase db query --linked -f archivo.sql`.
+- Cargas nuevas, siempre de forma incremental, siguiendo
+  `supabase/etl/cargas_incrementales/README.md`. No correr el pipeline completo del
+  seed.
+- Ley 1581: no comitear Excel fuente, CSV del seed, respaldos ni `INSERT` con NIT,
+  nombre o dirección de clientes.
+- El auto-deploy de Vercel está en pausa y no hay que intentar arreglarlo. El deploy es
+  manual con `python3 scripts/vercel_deploy.py`, con la cuenta `juanbows` (verificar
+  con `npx vercel whoami`).
+- Commit y push solo cuando el usuario lo pida.

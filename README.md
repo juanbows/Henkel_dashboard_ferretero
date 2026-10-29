@@ -1,8 +1,11 @@
 # Henkel — Dashboard de rutas comerciales (canal ferretero)
 
 Dashboard de cobertura, ventas y rutero día a día para la fuerza comercial de Henkel en
-el canal ferretero de Bogotá (rutas ESF-D-007 a 012, brands Loctite/Pattex/Sista/Tangit).
-Ejecutado por Eficacia.
+el canal ferretero, en las regionales Centro, Antioquia, Costa y Oriente (brands
+Loctite/Pattex/Sista/Tangit). Ejecutado por Eficacia.
+
+**Para retomar el trabajo** (estado de la base, pendientes y reglas acordadas), leer
+`docs/estado-y-continuidad.md`.
 
 **En vivo**: https://app-inky-three-44.vercel.app/
 
