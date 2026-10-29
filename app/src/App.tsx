@@ -10,14 +10,21 @@ export default function App() {
   // tiene que reflejarse en la otra, no quedar cada una con su propia idea
   // de "mes actual".
   const [mes, setMes] = useState<string>(MESES_DISPONIBLES[0].valor);
+  // Mismo criterio para la regional ("" = todas). Arranca en CENTRO, que es
+  // donde el dashboard tiene historia completa de rutero y venta.
+  const [regional, setRegional] = useState<string>("CENTRO");
 
   return (
     <div className="flex h-screen bg-surface font-base overflow-hidden flex-col">
-      <Header vistaActiva={vistaActiva} onCambiarVista={setVistaActiva} />
+      <Header vistaActiva={vistaActiva} onCambiarVista={setVistaActiva} regional={regional} />
 
       <main className="flex-1 min-h-0 relative flex">
-        {vistaActiva === "cobertura" && <CoverageView mes={mes} onCambiarMes={setMes} />}
-        {vistaActiva === "ventas" && <SalesView mes={mes} />}
+        {vistaActiva === "cobertura" && (
+          <CoverageView mes={mes} onCambiarMes={setMes} regional={regional} onCambiarRegional={setRegional} />
+        )}
+        {vistaActiva === "ventas" && (
+          <SalesView mes={mes} onCambiarMes={setMes} regional={regional} onCambiarRegional={setRegional} />
+        )}
       </main>
     </div>
   );

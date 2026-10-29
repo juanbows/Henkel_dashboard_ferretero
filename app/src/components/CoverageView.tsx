@@ -1,15 +1,25 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, Store } from "lucide-react";
 import { MapView } from "./MapView";
 import { DetalleRutaPanel } from "./DetalleRutaPanel";
-import { REGIONES, MESES_DISPONIBLES } from "../data/datosEjemplo";
+import { MESES_DISPONIBLES } from "../data/datosEjemplo";
+import { TODAS_LAS_REGIONALES, etiquetaRegional, ordenarRegionales } from "../data/regionales";
 import { fetchRutas, fetchResumen, fetchPuntosVenta, type RutaResumen, type Resumen } from "../api";
 
 const TODAS_LAS_RUTAS = "TODAS";
 
-export function CoverageView({ mes, onCambiarMes }: { mes: string; onCambiarMes: (mes: string) => void }) {
+export function CoverageView({
+  mes,
+  onCambiarMes,
+  regional,
+  onCambiarRegional,
+}: {
+  mes: string;
+  onCambiarMes: (mes: string) => void;
+  regional: string;
+  onCambiarRegional: (regional: string) => void;
+}) {
   const [esf, setEsfState] = useState<string>(TODAS_LAS_RUTAS);
-  const [region, setRegion] = useState<string>(REGIONES[0]);
   const [diaSeleccionado, setDiaSeleccionado] = useState<string | null>(null);
 
   // Rutas y conteos reales, del backend — no más constantes fijas en el frontend.
@@ -21,13 +31,40 @@ export function CoverageView({ mes, onCambiarMes }: { mes: string; onCambiarMes:
   const [pdvRutaMes, setPdvRutaMes] = useState<number | null>(null);
 
   useEffect(() => {
-    Promise.all([fetchRutas(), fetchResumen()])
-      .then(([r, res]) => {
-        setRutas(r);
-        setResumen(res);
-      })
+    fetchRutas()
+      .then(setRutas)
       .catch((err) => setErrorApi(err.message));
   }, []);
+
+  // Conteos (PDV en rutero / sin coordenada) de la regional elegida.
+  useEffect(() => {
+    let cancelado = false;
+    setResumen(null);
+    fetchResumen(regional || undefined)
+      .then((res) => {
+        if (!cancelado) setResumen(res);
+      })
+      .catch((err) => {
+        if (!cancelado) setErrorApi(err.message);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [regional]);
+
+  const regionales = useMemo(() => ordenarRegionales(rutas.map((r) => r.regional).filter((r): r is string => !!r)), [rutas]);
+  const rutasRegional = useMemo(
+    () => (regional ? rutas.filter((r) => r.regional === regional) : rutas),
+    [rutas, regional],
+  );
+
+  // Cambiar de regional suelta la ruta elegida si ya no pertenece a ella.
+  const cambiarRegional = (nueva: string) => {
+    onCambiarRegional(nueva);
+    if (esf !== TODAS_LAS_RUTAS && nueva && rutas.find((r) => r.codigo_ruta === esf)?.regional !== nueva) {
+      setEsf(TODAS_LAS_RUTAS);
+    }
+  };
 
   useEffect(() => {
     if (esf === TODAS_LAS_RUTAS) {
@@ -61,9 +98,9 @@ export function CoverageView({ mes, onCambiarMes }: { mes: string; onCambiarMes:
       {/* Panel izquierdo */}
       <div className="w-80 bg-white/90 backdrop-blur-md border-r border-gray-200 p-6 flex flex-col gap-6 z-10 shadow-lg shrink-0 overflow-y-auto">
         <div>
-          <h2 className="brand-font text-2xl font-bold mb-1 text-text-body">Cobertura Bogotá</h2>
+          <h2 className="brand-font text-2xl font-bold mb-1 text-text-body">Cobertura {etiquetaRegional(regional)}</h2>
           <p className="text-sm text-gray-500">
-            {resumen ? resumen.totalPuntosVenta.toLocaleString("es-CO") : "…"} puntos de venta totales · {rutas.length || "…"} rutas activas
+            {resumen ? resumen.totalPuntosVenta.toLocaleString("es-CO") : "…"} puntos de venta en rutero · {rutasRegional.length || "…"} rutas
           </p>
         </div>
 
@@ -84,29 +121,31 @@ export function CoverageView({ mes, onCambiarMes }: { mes: string; onCambiarMes:
               onChange={(e) => setEsf(e.target.value)}
               className="border border-gray-200 rounded-md p-2 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua"
             >
-              <option value={TODAS_LAS_RUTAS}>Todas las rutas ({rutas.length})</option>
-              {rutas.map((r) => (
+              <option value={TODAS_LAS_RUTAS}>Todas las rutas ({rutasRegional.length})</option>
+              {rutasRegional.map((r) => (
                 <option key={r.codigo_ruta} value={r.codigo_ruta}>
                   {r.codigo_ruta}
+                  {!regional && r.regional ? ` · ${etiquetaRegional(r.regional)}` : ""}
+                  {r.pdv_count === 0 ? " · sin rutero" : ""}
                 </option>
               ))}
             </select>
           </div>
 
           <div className="flex flex-col gap-1">
-            <label className="text-xs text-gray-500">Región</label>
+            <label className="text-xs text-gray-500">Regional</label>
             <select
-              value={region}
-              onChange={(e) => setRegion(e.target.value)}
+              value={regional}
+              onChange={(e) => cambiarRegional(e.target.value)}
               className="border border-gray-200 rounded-md p-2 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua"
             >
-              {REGIONES.map((r) => (
+              <option value={TODAS_LAS_REGIONALES}>{etiquetaRegional(TODAS_LAS_REGIONALES)}</option>
+              {regionales.map((r) => (
                 <option key={r} value={r}>
-                  {r}
+                  {etiquetaRegional(r)}
                 </option>
               ))}
             </select>
-            {REGIONES.length === 1 && <p className="text-[11px] text-gray-400">Por ahora solo CENTRO está activo.</p>}
           </div>
 
           <div className="flex flex-col gap-1">
@@ -131,7 +170,7 @@ export function CoverageView({ mes, onCambiarMes }: { mes: string; onCambiarMes:
             <Store className="text-brand-aqua shrink-0" size={16} />
             <span className="text-sm text-gray-700">
               <strong className="brand-font">{pdvDelFiltro.toLocaleString("es-CO")}</strong>{" "}
-              {esf === TODAS_LAS_RUTAS ? "puntos de venta en total" : `puntos de venta en ${esf} ese mes`}
+              {esf === TODAS_LAS_RUTAS ? "puntos de venta en rutero" : `puntos de venta en ${esf} ese mes`}
             </span>
           </div>
         </div>
@@ -149,14 +188,19 @@ export function CoverageView({ mes, onCambiarMes }: { mes: string; onCambiarMes:
               <p className="text-xs text-gray-500 mt-1">
                 {resumen.puntosSinGeocodificar === 0
                   ? "Todos los puntos activos se muestran en el mapa."
-                  : "Sin coordenada confirmada todavía. No se muestran en el mapa."}
+                  : "Están en el rutero pero sin coordenada confirmada todavía. No se muestran en el mapa."}
               </p>
             </div>
           </div>
         )}
       </div>
 
-      <MapView rutaSeleccionada={esf === TODAS_LAS_RUTAS ? "" : esf} mes={mes} diaSeleccionado={diaSeleccionado} />
+      <MapView
+        rutaSeleccionada={esf === TODAS_LAS_RUTAS ? "" : esf}
+        regional={regional}
+        mes={mes}
+        diaSeleccionado={diaSeleccionado}
+      />
 
       {esf !== TODAS_LAS_RUTAS && (
         <DetalleRutaPanel esf={esf} mes={mes} onCerrar={() => setEsf(TODAS_LAS_RUTAS)} onDiaSeleccionado={setDiaSeleccionado} />

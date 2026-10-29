@@ -12,6 +12,8 @@ import {
 } from "../api";
 import { GraficoVentaMensualCliente } from "./GraficoVentaMensualCliente";
 import { GraficoDistribucionCategoria } from "./GraficoDistribucionCategoria";
+import { ResumenVentas } from "./ResumenVentas";
+import { etiquetaRegional, ordenarRegionales, referenciaMapaRegional } from "../data/regionales";
 
 const formatoFechaCorta = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
@@ -160,7 +162,18 @@ function EtiquetaDevolucion() {
   );
 }
 
-export function SalesView({ mes }: { mes: string }) {
+export function SalesView({
+  mes,
+  onCambiarMes,
+  regional,
+  onCambiarRegional,
+}: {
+  mes: string;
+  onCambiarMes: (mes: string) => void;
+  regional: string;
+  onCambiarRegional: (regional: string) => void;
+}) {
+  const detalleTiendasRef = useRef<HTMLElement>(null);
   const [rutas, setRutas] = useState<RutaResumen[]>([]);
   const [ruta, setRuta] = useState("");
   const [clientes, setClientes] = useState<ClienteResumen[]>([]);
@@ -206,6 +219,26 @@ export function SalesView({ mes }: { mes: string }) {
   useEffect(() => {
     fetchRutas().then(setRutas).catch(() => {});
   }, []);
+
+  // Rutas del selector de tiendas: las de la regional elegida arriba (todas
+  // si no hay regional), agrupadas por regional.
+  const rutasPorRegional = ordenarRegionales(
+    rutas.filter((r) => !regional || r.regional === regional).map((r) => r.regional ?? "SIN REGIONAL"),
+  ).map((reg) => ({ regional: reg, rutas: rutas.filter((r) => (r.regional ?? "SIN REGIONAL") === reg) }));
+
+  // Cambiar de regional suelta la ruta de tiendas si ya no es de esa regional.
+  useEffect(() => {
+    if (ruta && regional && rutas.find((r) => r.codigo_ruta === ruta)?.regional !== regional) setRuta("");
+  }, [regional, ruta, rutas]);
+
+  const elegirRutaDesdeResumen = (codigo: string) => {
+    setRuta(codigo);
+    setBusqueda("");
+    detalleTiendasRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const regionalDeCliente = (c: ClienteResumen) =>
+    rutas.find((r) => r.codigo_ruta === (c.codigo_ruta ?? ruta))?.regional ?? regional;
 
   useEffect(() => {
     // Sin ruta: trae TODOS los clientes activos, para que la busqueda por
@@ -268,10 +301,21 @@ export function SalesView({ mes }: { mes: string }) {
   return (
     <div className="flex-1 p-10 overflow-y-auto bg-surface">
       <div className="max-w-7xl mx-auto space-y-6">
+        <ResumenVentas
+          mes={mes}
+          onCambiarMes={onCambiarMes}
+          regional={regional}
+          onCambiarRegional={onCambiarRegional}
+          rutas={rutas}
+          onElegirRuta={elegirRutaDesdeResumen}
+        />
+
+        <section ref={detalleTiendasRef} className="space-y-6 scroll-mt-6 pt-4">
         <header className="border-b border-gray-200 pb-5">
-          <h1 className="brand-font text-2xl font-bold text-text-body">Detalle por tienda</h1>
+          <h2 className="brand-font text-xl font-bold text-text-body">Detalle por tienda</h2>
           <p className="text-sm text-gray-500 mt-1">
-            Última visita, última compra y alertas reales por punto de venta.
+            Última visita, última compra y alertas reales por punto de venta. Con una ruta elegida se listan las tiendas de su
+            rutero del mes y las que compraron por esa ruta ese mes.
           </p>
         </header>
 
@@ -282,10 +326,15 @@ export function SalesView({ mes }: { mes: string }) {
             className="border border-gray-200 rounded-md px-3 py-2.5 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua shadow-sm"
           >
             <option value="">Elegí una ruta…</option>
-            {rutas.map((r) => (
-              <option key={r.codigo_ruta} value={r.codigo_ruta}>
-                {r.codigo_ruta}
-              </option>
+            {rutasPorRegional.map((g) => (
+              <optgroup key={g.regional} label={etiquetaRegional(g.regional)}>
+                {g.rutas.map((r) => (
+                  <option key={r.codigo_ruta} value={r.codigo_ruta}>
+                    {r.codigo_ruta}
+                    {r.distribuidores ? ` · ${r.distribuidores}` : ""}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
           <div className="relative flex-1 max-w-sm">
@@ -410,7 +459,9 @@ export function SalesView({ mes }: { mes: string }) {
                                             detalle.lat != null && detalle.lon != null
                                               ? `https://www.google.com/maps/search/?api=1&query=${detalle.lat},${detalle.lon}`
                                               : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                                                  `${c.direccion}${c.zona ? `, ${c.zona}` : ""}, Bogotá, Colombia`,
+                                                  [c.direccion, c.zona, referenciaMapaRegional(regionalDeCliente(c)), "Colombia"]
+                                                    .filter(Boolean)
+                                                    .join(", "),
                                                 )}`
                                           }
                                           target="_blank"
@@ -564,11 +615,13 @@ export function SalesView({ mes }: { mes: string }) {
         </div>
 
         <p className="text-[11px] text-gray-400 leading-relaxed px-1">
-          El 100% de las ventas queda atribuido a una tienda; lo que no resuelve del todo es el producto (1,3% de
-          las filas, $21M, llegan sin código y solo con descripción libre). "Alerta" es una señal simple: visitas sin venta detrás
+          Casi toda la venta queda atribuida a una tienda: solo las ventas a “consumidor final” o “cliente por mostrador” de
+          los distribuidores ($6,9M) no tienen tienda. Lo que no resuelve del todo es el producto: el 1,3% del valor ($79M)
+          llega sin código del catálogo y solo con descripción libre. "Alerta" es una señal simple: visitas sin venta detrás
           (≥{UMBRAL_VISITAS_SIN_VENTA}) o meses seguidos comprando (≥{UMBRAL_RACHA_POSITIVA}); ninguna de las dos no
           significa que todo esté bien, solo que no hay nada llamativo para mostrar.
         </p>
+        </section>
       </div>
     </div>
   );

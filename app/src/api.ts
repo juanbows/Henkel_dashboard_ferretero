@@ -8,7 +8,12 @@
 // no comiteado) apunta al uvicorn local.
 export const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 
-export type RutaResumen = { codigo_ruta: string; pdv_count: number };
+export type RutaResumen = {
+  codigo_ruta: string;
+  pdv_count: number;
+  regional: string | null;
+  distribuidores: string | null; // "CORBETA" / "JS TOOLS"... -- distribuidores con venta SELL_OUT en la ruta
+};
 export type Resumen = { totalPuntosVenta: number; puntosSinGeocodificar: number };
 export type Recorrido = {
   codigo_ruta: string;
@@ -69,6 +74,32 @@ export type ProductoCompra = {
   // acumulado) -- ver GraficoDistribucionCategoria/ListaProductos.
   vecesComprado?: number;
 };
+export type VentaRutaMes = {
+  codigo_ruta: string;
+  regional: string | null;
+  distribuidores: string | null;
+  pdv_rutero: number;
+  // false = el consolidado de ese distribuidor todavia no llega hasta este
+  // mes (v_ventas_ruta_vigencia) -- "sin datos", no venta cero.
+  conDatos: boolean;
+  conDatosMesAnterior: boolean;
+  ultimaVenta: string | null; // YYYY-MM-DD
+  valorMes: number;
+  valorMesAnterior: number;
+  clientesConVenta: number;
+};
+export type PanoramaVentas = {
+  mes: string;
+  regional: string | null;
+  totalMes: number;
+  tendenciaPct: number | null; // solo sobre rutas con datos en ambos meses
+  tiendasConVenta: number;
+  ticketPromedio: number | null;
+  rutasConDatos: number;
+  rutasSinDatos: string[];
+  serieMensual: { mes: string; valor: number; rutasConDatos: number }[]; // mes: "YYYY-MM"
+  rutas: VentaRutaMes[];
+};
 export type ClienteDetalle = ClienteResumen & {
   productosUltimaCompra: ProductoCompra[];
   productosSugeridos: ProductoCompra[];
@@ -91,11 +122,13 @@ async function obtener<T>(ruta: string): Promise<T> {
 }
 
 export const fetchRutas = () => obtener<RutaResumen[]>("/api/rutas");
-export const fetchResumen = () => obtener<Resumen>("/api/resumen");
-export const fetchPuntosVenta = (ruta?: string, mes?: string) => {
+export const fetchResumen = (regional?: string) =>
+  obtener<Resumen>(`/api/resumen${regional ? `?regional=${encodeURIComponent(regional)}` : ""}`);
+export const fetchPuntosVenta = (ruta?: string, mes?: string, regional?: string) => {
   const params = new URLSearchParams();
   if (ruta) params.set("ruta", ruta);
   if (ruta && mes) params.set("mes", mes);
+  if (!ruta && regional) params.set("regional", regional);
   const query = params.toString();
   return obtener<GeoJSON.FeatureCollection>(`/api/puntos-venta${query ? `?${query}` : ""}`);
 };
@@ -120,6 +153,11 @@ export const fetchClientes = (ruta?: string, mes?: string) => {
   if (ruta && mes) params.set("mes", mes);
   const query = params.toString();
   return obtener<ClienteResumen[]>(`/api/clientes${query ? `?${query}` : ""}`);
+};
+export const fetchPanoramaVentas = (mes: string, regional?: string) => {
+  const params = new URLSearchParams({ mes });
+  if (regional) params.set("regional", regional);
+  return obtener<PanoramaVentas>(`/api/ventas/panorama?${params}`);
 };
 export const fetchClienteDetalle = (clienteId: number) =>
   obtener<ClienteDetalle>(`/api/clientes/${clienteId}/detalle`);

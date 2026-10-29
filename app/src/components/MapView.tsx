@@ -21,12 +21,27 @@ type PropiedadesPunto = {
 
 const RUTA_VACIA: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
+// Encuadra el mapa a los puntos visibles. Desde que hay rutas fuera de
+// Bogotá (Costa, Cali, Medellín), quedarse en el centro fijo de Bogotá al
+// elegir una ruta o regional mostraba un mapa vacío.
+function encuadrar(mapa: maplibregl.Map, geojson: GeoJSON.FeatureCollection) {
+  const coords = geojson.features
+    .filter((f) => f.geometry.type === "Point")
+    .map((f) => (f.geometry as GeoJSON.Point).coordinates as [number, number]);
+  if (!coords.length) return;
+  const bounds = coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
+  mapa.fitBounds(bounds, { padding: 60, maxZoom: 14, duration: 600 });
+}
+
 export function MapView({
   rutaSeleccionada,
+  regional,
   mes,
   diaSeleccionado,
 }: {
   rutaSeleccionada: string;
+  /** "" = todas las regionales */
+  regional: string;
   mes: string;
   diaSeleccionado: string | null;
 }) {
@@ -216,15 +231,31 @@ export function MapView({
       return;
     }
 
+    let cancelado = false;
+
     if (!rutaSeleccionada) {
-      puntosVentaSource.setData(geojson);
-      return;
+      // Sin regional: el set completo que ya se cargo. Con regional: solo
+      // los puntos cuya ruta es de esa regional (filtro del backend).
+      const pedido = regional ? fetchPuntosVenta(undefined, undefined, regional) : Promise.resolve(geojson);
+      pedido
+        .then((g) => {
+          if (cancelado) return;
+          puntosVentaSource.setData(g);
+          encuadrar(mapa, g);
+        })
+        .catch(() => {
+          if (!cancelado) puntosVentaSource.setData(RUTA_VACIA);
+        });
+      return () => {
+        cancelado = true;
+      };
     }
 
-    let cancelado = false;
     fetchPuntosVenta(rutaSeleccionada, mes)
       .then((geojsonRutaMes) => {
-        if (!cancelado) puntosVentaSource.setData(geojsonRutaMes);
+        if (cancelado) return;
+        puntosVentaSource.setData(geojsonRutaMes);
+        encuadrar(mapa, geojsonRutaMes);
       })
       .catch(() => {
         // sin datos reales para esa ruta+mes -- no se inventa, se vacia.
@@ -233,7 +264,7 @@ export function MapView({
     return () => {
       cancelado = true;
     };
-  }, [rutaSeleccionada, mes, diaSeleccionado, capasListas]);
+  }, [rutaSeleccionada, regional, mes, diaSeleccionado, capasListas]);
 
   // Redibuja la ruta trazada SOLO cuando hay un día puntual elegido en el
   // panel (DetalleRutaPanel). Con ruta+mes pero sin día, el efecto de arriba

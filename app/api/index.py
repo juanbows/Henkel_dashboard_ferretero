@@ -25,6 +25,7 @@ Desarrollo local:
 
 import os
 
+import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -36,6 +37,33 @@ SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_SERVICE_ROLE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+
+
+class _TransporteConReintento(httpx.BaseTransport):
+    """Supabase cierra las conexiones keep-alive que quedan inactivas un par de
+    minutos, y httpx reusa el socket muerto: la PRIMERA consulta de cada
+    rafaga fallaba con "Server disconnected" -> 500 sin headers CORS. Con la
+    vista de Ventas pidiendo varios endpoints a la vez se volvio frecuente.
+    Se reintenta una sola vez, y solo lecturas (GET): el pool ya descarto la
+    conexion rota, el reintento abre una nueva."""
+
+    def __init__(self, interno: httpx.BaseTransport):
+        self.interno = interno
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        try:
+            return self.interno.handle_request(request)
+        except (httpx.RemoteProtocolError, httpx.ReadError):
+            if request.method != "GET":
+                raise
+            return self.interno.handle_request(request)
+
+    def close(self) -> None:
+        self.interno.close()
+
+
+# Todas las consultas de esta API pasan por esta sesion httpx de PostgREST.
+supabase.postgrest.session._transport = _TransporteConReintento(supabase.postgrest.session._transport)
 
 app = FastAPI(title="Dashboard rutas ferretero — API")
 
@@ -91,26 +119,42 @@ RUTAS_OCULTAS = {"ESF-D-012"}
 
 @app.get("/api/rutas")
 def listar_rutas():
-    """Rutas reales con su conteo de puntos de venta (v_rutas_resumen),
-    sin las de RUTAS_OCULTAS."""
-    resp = supabase.table("v_rutas_resumen").select("*").execute()
-    return [r for r in resp.data if r["codigo_ruta"] not in RUTAS_OCULTAS]
+    """Rutas reales con su conteo de puntos de venta, regional y
+    distribuidores (v_rutas_resumen), sin las de RUTAS_OCULTAS."""
+    return _rutas_visibles()
+
+
+def _rutas_visibles(regional: str | None = None) -> list[dict]:
+    """v_rutas_resumen sin RUTAS_OCULTAS, opcionalmente de una sola regional."""
+    rutas = supabase.table("v_rutas_resumen").select("*").execute().data
+    return [
+        r for r in rutas
+        if r["codigo_ruta"] not in RUTAS_OCULTAS and (not regional or r["regional"] == regional)
+    ]
 
 
 @app.get("/api/resumen")
-def resumen():
-    """Conteos reales de clientes, para reemplazar las constantes fijas del frontend."""
-    total = supabase.table("clientes").select("cliente_id", count="exact").eq("estado", "ACTIVO").execute()
-    sin_coordenada = (
-        supabase.table("clientes")
-        .select("cliente_id", count="exact")
-        .eq("estado", "ACTIVO")
-        .is_("coordenadas", "null")
-        .execute()
-    )
+def resumen(regional: str | None = Query(default=None, description="Regional, ej. COSTA")):
+    """Puntos de venta en rutero (v_clientes_rutero) y cuantos siguen sin
+    coordenada, para Cobertura.
+
+    Cuenta solo clientes con rutero, no todos los activos: desde la carga de
+    los consolidados de venta de todas las regionales (2026-10-27) hay ~1.500
+    clientes SOLO_VENTAS sin rutero ni coordenada, que no van al mapa -- con
+    ellos el aviso de "pendientes de geocodificar" dejaba de describir el mapa.
+    """
+    def query():
+        q = supabase.table("v_clientes_rutero").select("cliente_id,codigo_ruta,tiene_coordenada")
+        return q.eq("regional", regional) if regional else q
+
+    con_coordenada: dict[int, bool] = {}
+    for f in _fetch_todas_las_filas(query):
+        if f["codigo_ruta"] in RUTAS_OCULTAS:
+            continue
+        con_coordenada[f["cliente_id"]] = f["tiene_coordenada"]
     return {
-        "totalPuntosVenta": total.count,
-        "puntosSinGeocodificar": sin_coordenada.count,
+        "totalPuntosVenta": len(con_coordenada),
+        "puntosSinGeocodificar": sum(1 for tiene in con_coordenada.values() if not tiene),
     }
 
 
@@ -118,8 +162,13 @@ def resumen():
 def puntos_venta(
     ruta: str | None = Query(default=None, description="Filtra por codigo_ruta, ej. ESF-D-007"),
     mes: str | None = Query(default=None, description="YYYY-MM. Solo tiene efecto si se pasa junto con ruta"),
+    regional: str | None = Query(default=None, description="Sin ruta: solo puntos de las rutas de esa regional"),
 ):
     """Puntos de venta reales con coordenada, como GeoJSON.
+
+    `regional` (sin `ruta`) deja solo los puntos cuya ruta mas reciente es de
+    esa regional -- los clientes con coordenada pero sin rutero quedan fuera,
+    porque no hay de donde saber su regional.
 
     Sin `mes`: v_puntos_venta, que ubica a cada cliente en la ruta de su
     asignacion MAS RECIENTE (toda la historia). Con `ruta` + `mes` juntos:
@@ -172,6 +221,10 @@ def puntos_venta(
                 # no lista.
                 filtradas.append({**f, "codigo_ruta": rescatados[f["cliente_id"]]})
         filas = filtradas
+
+    if regional and not ruta:
+        de_la_regional = {r["codigo_ruta"] for r in _rutas_visibles(regional)}
+        filas = [f for f in filas if f["codigo_ruta"] in de_la_regional]
 
     features = [
         {
@@ -328,6 +381,108 @@ def ventas_resumen(mes: str = Query(description="YYYY-MM, ej. 2026-07")):
     }
 
 
+@app.get("/api/ventas/panorama")
+def ventas_panorama(
+    mes: str = Query(description="YYYY-MM, ej. 2026-09"),
+    regional: str | None = Query(default=None, description="Regional, ej. COSTA. Sin ella: todas"),
+):
+    """Resumen de venta real (SELL_OUT) de un mes para el encabezado de Ventas:
+    total, variacion vs. mes anterior, tiendas con venta, ticket, serie de los
+    ultimos 12 meses y el desglose por ruta (con regional y distribuidor).
+
+    Cada distribuidor manda su consolidado con distinto corte
+    (v_ventas_ruta_vigencia), asi que por ruta se informa `conDatos`: un mes
+    posterior a la ultima venta cargada es "sin datos todavia", no venta cero.
+    Los totales y la variacion solo suman rutas con datos en ambos meses
+    comparados, para no leer como caida lo que es un archivo que no llego.
+    """
+    rutas = _rutas_visibles(regional)
+    codigos = {r["codigo_ruta"] for r in rutas}
+    vigencia = {
+        v["codigo_ruta"]: v
+        for v in supabase.table("v_ventas_ruta_vigencia").select("*").execute().data
+        if v["codigo_ruta"] in codigos
+    }
+
+    def tiene_datos(codigo: str, m: str) -> bool:
+        v = vigencia.get(codigo)
+        return bool(v) and v["primera_venta"][:7] <= m <= v["ultima_venta"][:7]
+
+    desde = _sumar_meses(mes, -11)
+    por_ruta_mes: dict[tuple[str, str], dict] = {}
+    for f in _fetch_todas_las_filas(
+        lambda: supabase.table("v_ventas_ruta_mes")
+        .select("codigo_ruta,mes,valor_total,clientes_con_venta")
+        .gte("mes", f"{desde}-01")
+        .lte("mes", f"{mes}-01")
+    ):
+        if f["codigo_ruta"] in codigos:
+            por_ruta_mes[(f["codigo_ruta"], f["mes"][:7])] = f
+
+    mes_anterior = _sumar_meses(mes, -1)
+    meses = [_sumar_meses(mes, -i) for i in range(11, -1, -1)]
+
+    # tiendas con venta y ticket: distinct real por cliente (una tienda que
+    # compro por dos rutas cuenta una vez). Las ventas a "consumidor final" /
+    # "cliente por mostrador" no tienen cliente_id y no entran en el ticket.
+    ventas_cliente = _fetch_todas_las_filas(
+        lambda: supabase.table("v_ventas_cliente_dia")
+        .select("cliente_id,codigo_ruta,valor_total")
+        .gte("fecha", f"{mes}-01")
+        .lt("fecha", f"{_sumar_meses(mes, 1)}-01")
+    )
+    por_tienda: dict[int, float] = {}
+    for v in ventas_cliente:
+        if v["codigo_ruta"] in codigos:
+            por_tienda[v["cliente_id"]] = por_tienda.get(v["cliente_id"], 0) + (v["valor_total"] or 0)
+    tiendas_con_venta = sum(1 for valor in por_tienda.values() if valor > 0)
+
+    detalle_rutas = []
+    for r in rutas:
+        c = r["codigo_ruta"]
+        actual = por_ruta_mes.get((c, mes), {})
+        anterior = por_ruta_mes.get((c, mes_anterior), {})
+        detalle_rutas.append({
+            "codigo_ruta": c,
+            "regional": r["regional"],
+            "distribuidores": r["distribuidores"],
+            "pdv_rutero": r["pdv_count"],
+            "conDatos": tiene_datos(c, mes),
+            "conDatosMesAnterior": tiene_datos(c, mes_anterior),
+            "ultimaVenta": vigencia.get(c, {}).get("ultima_venta"),
+            "valorMes": actual.get("valor_total") or 0,
+            "valorMesAnterior": anterior.get("valor_total") or 0,
+            "clientesConVenta": actual.get("clientes_con_venta") or 0,
+        })
+    detalle_rutas.sort(key=lambda d: (not d["conDatos"], -d["valorMes"]))
+
+    con_datos = [d for d in detalle_rutas if d["conDatos"]]
+    comparables = [d for d in con_datos if d["conDatosMesAnterior"]]
+    total_mes = sum(d["valorMes"] for d in con_datos)
+    base_actual = sum(d["valorMes"] for d in comparables)
+    base_anterior = sum(d["valorMesAnterior"] for d in comparables)
+
+    return {
+        "mes": mes,
+        "regional": regional,
+        "totalMes": total_mes,
+        "tendenciaPct": round((base_actual - base_anterior) / base_anterior * 100, 1) if base_anterior else None,
+        "tiendasConVenta": tiendas_con_venta,
+        "ticketPromedio": (sum(v for v in por_tienda.values() if v > 0) / tiendas_con_venta) if tiendas_con_venta else None,
+        "rutasConDatos": len(con_datos),
+        "rutasSinDatos": [d["codigo_ruta"] for d in detalle_rutas if not d["conDatos"]],
+        "serieMensual": [
+            {
+                "mes": m,
+                "valor": sum((por_ruta_mes.get((c, m), {}).get("valor_total") or 0) for c in codigos),
+                "rutasConDatos": sum(1 for c in codigos if tiene_datos(c, m)),
+            }
+            for m in meses
+        ],
+        "rutas": detalle_rutas,
+    }
+
+
 @app.get("/api/rutas/{codigo_ruta}/rutero")
 def rutero_de_ruta(codigo_ruta: str):
     """Dia a dia de la ruta, toda la historia cargada: cuantos puntos estaban
@@ -404,17 +559,28 @@ def listar_clientes(
     tuvieron rutero real en esa ruta+mes (mismo criterio que v_puntos_venta_ruta_mes,
     ver ese endpoint) -- el codigo_ruta de v_clientes_resumen es la asignacion
     MAS RECIENTE de todos los tiempos, no sirve para filtrar por mes puntual.
+
+    Ademas del rutero, entran las tiendas que COMPRARON por esa ruta ese mes
+    (v_ventas_cliente_dia) aunque no esten en el rutero: los consolidados de
+    distribuidores sin columna ESF se atribuyen completos a la ruta de su
+    mercaimpulsador (decision 2026-10-27), y la mayoria de esas tiendas no se
+    visita -- sin esto ESF-D-015 (sin rutero) no listaba ninguna tienda.
     """
     if ruta and mes:
-        pertenecen = (
-            supabase.table("v_puntos_venta_ruta_mes")
+        pertenecen = _fetch_todas_las_filas(
+            lambda: supabase.table("v_clientes_rutero_mes")
             .select("cliente_id")
             .eq("codigo_ruta", ruta)
             .eq("mes", f"{mes}-01")
-            .execute()
-            .data
         )
-        ids = [p["cliente_id"] for p in pertenecen]
+        compraron = _fetch_todas_las_filas(
+            lambda: supabase.table("v_ventas_cliente_dia")
+            .select("cliente_id")
+            .eq("codigo_ruta", ruta)
+            .gte("fecha", f"{mes}-01")
+            .lt("fecha", f"{_sumar_meses(mes, 1)}-01")
+        )
+        ids = sorted({p["cliente_id"] for p in pertenecen} | {c["cliente_id"] for c in compraron})
         if not ids:
             return []
         filas = _fetch_todas_las_filas(

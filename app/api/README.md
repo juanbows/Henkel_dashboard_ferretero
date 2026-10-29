@@ -43,13 +43,14 @@ archivo — Vercel las inyecta a la función serverless en build/runtime.
 | Ruta | Qué devuelve |
 |---|---|
 | `GET /api/health` | chequeo simple |
-| `GET /api/rutas` | las 6 rutas reales con su conteo de puntos de venta |
-| `GET /api/resumen` | total de puntos de venta y cuántos siguen sin coordenada |
-| `GET /api/puntos-venta?ruta=ESF-D-007` | puntos con coordenada, como GeoJSON (ruta opcional; pagina internamente para saltar el límite de 1000 filas de PostgREST) |
+| `GET /api/rutas` | rutas reales (sin las ocultas) con conteo de puntos de venta en rutero, regional y distribuidores con venta |
+| `GET /api/resumen?regional=COSTA` | puntos de venta EN RUTERO y cuántos siguen sin coordenada (regional opcional) |
+| `GET /api/puntos-venta?ruta=ESF-D-007` | puntos con coordenada, como GeoJSON (ruta opcional; sin ruta acepta `regional`; pagina internamente para saltar el límite de 1000 filas de PostgREST) |
 | `GET /api/rutas/{codigo_ruta}/recorrido?fecha=YYYY-MM-DD` | secuencia ordenada de un día real de esa ruta (sin `fecha` ni `mes`, usa el día con más puntos de toda la historia) |
 | `GET /api/rutas/{codigo_ruta}/recorrido?mes=YYYY-MM` | igual, pero "el mejor día" se busca solo dentro de ese mes (404 honesto si la ruta no tiene datos ese mes) |
 | `GET /api/ventas/por-ruta?mes=YYYY-MM` | venta real agregada por ruta ese mes |
 | `GET /api/ventas/resumen?mes=YYYY-MM` | total del mes, tendencia vs. mes anterior, serie diaria (todas las rutas sumadas) |
+| `GET /api/ventas/panorama?mes=YYYY-MM&regional=COSTA` | resumen de Ventas: total, variación (solo rutas con datos en ambos meses), tiendas con venta, ticket, serie de 12 meses y desglose por ruta con `conDatos` (un mes posterior al último archivo del distribuidor es "sin datos", no venta cero) |
 | `GET /api/rutas/{codigo_ruta}/rutero` | día a día de la ruta, toda la historia cargada: `puntosProgramados` (real, `rutas_puntos`) + `ventaTotal`/`clientesConVenta` (real, tabla `ventas` por ruta+fecha_pedido) |
 | `GET /api/rutas/{codigo_ruta}/paradas?fecha=YYYY-MM-DD` | paradas de un día: orden, cliente, y fecha de su visita anterior en esa misma ruta (real, `rutas_puntos`). 404 si esa ruta no tuvo rutero programado ese día exacto — no es una falla de conexión, ver `app/src/api.ts` (`SinDatosError`) |
 

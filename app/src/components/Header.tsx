@@ -1,3 +1,5 @@
+import { etiquetaRegional } from "../data/regionales";
+
 export type Vista = "cobertura" | "ventas";
 
 const TABS: { id: Vista; etiqueta: string }[] = [
@@ -8,9 +10,11 @@ const TABS: { id: Vista; etiqueta: string }[] = [
 export function Header({
   vistaActiva,
   onCambiarVista,
+  regional,
 }: {
   vistaActiva: Vista;
   onCambiarVista: (v: Vista) => void;
+  regional: string;
 }) {
   return (
     <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-6 shrink-0 z-20 shadow-sm">
@@ -18,7 +22,7 @@ export function Header({
         <div className="flex items-center gap-3">
           <img src="/henkel-logo.png" alt="Henkel" className="h-6 w-auto" />
           <span className="text-gray-300">|</span>
-          <span className="font-semibold text-gray-700">Comercial CENTRO</span>
+          <span className="font-semibold text-gray-700">Comercial ferretero · {etiquetaRegional(regional)}</span>
         </div>
         <nav className="flex gap-1 ml-4">
           {TABS.map((tab) => (
