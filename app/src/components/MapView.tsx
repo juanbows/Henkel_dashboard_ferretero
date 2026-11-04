@@ -22,7 +22,7 @@ type PropiedadesPunto = {
 const RUTA_VACIA: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
 // Encuadra el mapa a los puntos visibles. Desde que hay rutas fuera de
-// Bogotá (Costa, Cali, Medellín), quedarse en el centro fijo de Bogotá al
+// Bogotá (Costa, Medellín, Santander), quedarse en el centro fijo de Bogotá al
 // elegir una ruta o regional mostraba un mapa vacío.
 function encuadrar(mapa: maplibregl.Map, geojson: GeoJSON.FeatureCollection) {
   const coords = geojson.features

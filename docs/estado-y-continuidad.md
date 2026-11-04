@@ -1,12 +1,12 @@
 # Estado del proyecto y cómo seguir desde otra máquina
 
-Última actualización: 2026-10-29. Lo que sigue describe la base de Supabase
+Última actualización: 2026-11-04. Lo que sigue describe la base de Supabase
 (`mbfzqhgvsmlgdavhsjvt`, "Dashboard Ferretero") y el código en `main` a esa fecha.
 
 ## 1. Qué hay en la base hoy
 
-5 regionales, 16 rutas, 41.893 visitas de rutero, 6.818 tiendas (4.607 con
-coordenada) y 54.326 filas de venta.
+4 regionales con rutas (Centro, Antioquia, Costa y Oriente), 12 rutas, 32.162 visitas
+de rutero, 6.087 tiendas (4.267 con coordenada) y 54.326 filas de venta.
 
 | Ruta | Regional | Rutero 2026 | Ventas cargadas | Distribuidor |
 |---|---|---|---|---|
@@ -19,7 +19,6 @@ coordenada) y 54.326 filas de venta.
 | ESF-D-016 | Costa | ene–sep | ene-25 a jul-26 | Unifel |
 | ESF-D-017 | Costa | ene–sep | ene-25 a ago-26 | Logística Ferretera |
 | ESF-D-015 | Oriente | ene–ago | ene-25 a jul-26 | Corbeta Santander |
-| ESF-D-012, 099 (Centro), 001, 002 (Pacífico) | — | — | — | **papeleras, a eliminar (ver §3)** |
 
 El detalle de cada carga, con cifras, fuentes y exclusiones, está en la cabecera de
 cada archivo de `supabase/etl/cargas_incrementales/`. Las de este ciclo son:
@@ -27,7 +26,7 @@ cada archivo de `supabase/etl/cargas_incrementales/`. Las de este ciclo son:
 - `20261027_ruteros_sep_oct_2026_todas_regionales.sql`
 - `20261027_ventas_consolidados_todas_regionales.sql`
 - `20261028_ruteros_ene_ago_2026_historia.sql`
-- `20261029_elimina_rutas_papeleras.sql` (pendiente de ejecutar)
+- `20261029_elimina_rutas_papeleras.sql` (ejecutado el 2026-11-04)
 
 Migración aplicada: `supabase/migrations/20261027120000_agrega_regional_y_distribuidor_a_rutas.sql`.
 
@@ -86,20 +85,7 @@ reglas que aplicaban están escritas en las cabeceras de los SQL.
 
 ## 3. Pendientes
 
-1. **Eliminar las rutas papeleras** ESF-D-012, 099, 001 y 002. El usuario lo pidió el
-   2026-10-29. El SQL ya está escrito y no se ha ejecutado. Borra:
-   - 4 rutas.
-   - 9.731 visitas.
-   - 3 asignaciones.
-   - 731 tiendas que solo están en esas rutas y no tienen venta.
-
-   Pasos para hacerlo:
-   - Sacar antes un respaldo local que no se comitea. Ver la consulta abajo.
-   - Ejecutar el archivo y verificar que queden 12 rutas.
-   - Vaciar `RUTAS_OCULTAS` en `app/api/index.py`, que hoy solo esconde la 012.
-   - Quitar las menciones a Pacífico de `app/src/data/regionales.ts` y de
-     `app/src/data/datosEjemplo.ts`.
-2. **Tiendas duplicadas entre rutero y venta fuera de Centro.** La misma tienda suele
+1. **Tiendas duplicadas entre rutero y venta fuera de Centro.** La misma tienda suele
    existir dos veces: una del rutero, con ID SGI, y otra `SOLO_VENTAS`, creada desde el
    archivo del distribuidor, que no trae ID SGI. Por ejemplo, en ESF-D-014 en agosto
    hay 173 tiendas en el rutero y 87 que compraron, y solo 7 coinciden. Por eso el
@@ -109,30 +95,21 @@ reglas que aplicaban están escritas en las cabeceras de los SQL.
    Propuesta: cruzar por nombre normalizado y municipio, y que el usuario apruebe los
    pares antes de unirlos. Mientras tanto, se podría ocultar Rango y esa alerta fuera
    de Centro: Rango solo existe para Centro.
-3. **Deploy:** el sitio en vivo tiene los datos nuevos pero la UI vieja hasta que se
-   corra `python3 scripts/vercel_deploy.py`. Eso queda a decisión del usuario.
-4. **Geocodificar** las tiendas sin coordenada. Donde más faltan es en ESF-D-006 (256)
+2. **Deploy.** El sitio en vivo corre `c46b38b`, publicado el 2026-10-29. Cualquier
+   cambio de código posterior se ve solo después de correr
+   `python3 scripts/vercel_deploy.py`. Eso queda a decisión del usuario.
+3. **Geocodificar** las tiendas sin coordenada. Donde más faltan es en ESF-D-006 (256)
    y ESF-D-007 (121).
-5. **Otros:**
-   - Falta venta de Pacífico.
+4. **Otros:**
    - Faltan ruteros de octubre en Costa y Oriente, y de septiembre en Oriente.
    - JS Tools cae 72,7 % en agosto, tal como viene en el archivo.
    - El listado de todas las tiendas tarda unos 6 s.
 
-Consulta para respaldar antes de ejecutar el borrado. Guardar la salida fuera del repo.
-
-```sql
-with obj as (select ruta_id from rutas where codigo_ruta in ('ESF-D-012','ESF-D-001','ESF-D-002','ESF-D-099')),
-cli as (select distinct cliente_id from rutas_puntos where ruta_id in (select ruta_id from obj)),
-excl as (select cliente_id from cli
-  where cliente_id not in (select cliente_id from rutas_puntos where ruta_id not in (select ruta_id from obj))
-    and cliente_id not in (select cliente_id from ventas where cliente_id is not null))
-select
- (select json_agg(r) from rutas r where ruta_id in (select ruta_id from obj)) rutas,
- (select json_agg(a) from asignaciones_ruta a where ruta_id in (select ruta_id from obj)) asignaciones,
- (select json_agg(p) from rutas_puntos p where ruta_id in (select ruta_id from obj)) rutas_puntos,
- (select json_agg(c) from clientes c where cliente_id in (select cliente_id from excl)) clientes;
-```
+Hecho el 2026-11-04: se eliminaron de la base las rutas papeleras ESF-D-012, 099,
+001 y 002, con sus visitas y sus tiendas exclusivas sin venta. Ver la cabecera de
+`20261029_elimina_rutas_papeleras.sql`. La regional PACIFICO sigue en la tabla
+`regionales` porque un cliente con venta apunta a su zona, pero no tiene rutas y no se
+muestra.
 
 ## 4. Preparar otra máquina
 

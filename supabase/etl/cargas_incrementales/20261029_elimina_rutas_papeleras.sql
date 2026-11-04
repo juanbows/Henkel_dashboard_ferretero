@@ -1,6 +1,9 @@
 -- 2026-10-29 · Elimina las rutas ESF-D-012, ESF-D-001, ESF-D-002 y ESF-D-099
 --
--- ESTADO: PENDIENTE DE EJECUTAR (al comitearlo, 2026-10-29, la base aún tiene las 4 rutas).
+-- ESTADO: EJECUTADO el 2026-11-04. Verificado después: 12 rutas, 32.162 visitas de
+-- rutero (−9.731), 6.087 clientes (−731) y 54.326 filas de venta (sin cambios).
+-- Respaldo previo en .claude/respaldos/rutas_papeleras_20261104.json, en la máquina
+-- donde se ejecutó (ignorado por git).
 --
 -- Motivo: el usuario confirmó que esas cuatro rutas son del canal papelero, no del
 -- ferretero, así que no van en este dashboard.

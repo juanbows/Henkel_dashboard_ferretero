@@ -105,16 +105,14 @@ def health():
     return {"status": "ok"}
 
 
-# Rutas ocultas en la UI por ahora (instruccion del usuario, 2026-09-02).
-# ESF-D-012 es la ruta de distribuidores/papelera: 123 mayoristas visitados
-# ~29 veces cada uno y CERO venta en todo el historico, porque el archivo de
-# sell-out no cubre ese canal. Se veia como 0% de productividad, que es
-# enganoso -- no es que no vendan, es que esa venta no se mide aca.
+# Rutas que existen en la base pero no se muestran en la UI. Los endpoints
+# por codigo de ruta siguen respondiendo si se los llama directo.
 #
-# Solo se oculta de la UI: los datos siguen intactos y los endpoints por
-# codigo de ruta siguen respondiendo si se los llama directo. Para volver a
-# mostrarla, vaciar este set.
-RUTAS_OCULTAS = {"ESF-D-012"}
+# Hoy esta vacio. Aca estaba ESF-D-012 (papelera, oculta desde 2026-09-02),
+# pero el 2026-11-04 se eliminaron de la base las rutas papeleras ESF-D-012,
+# 099, 001 y 002 -- ver
+# supabase/etl/cargas_incrementales/20261029_elimina_rutas_papeleras.sql.
+RUTAS_OCULTAS: set[str] = set()
 
 
 @app.get("/api/rutas")
@@ -196,8 +194,8 @@ def puntos_venta(
 
     # Sin filtro de ruta, v_puntos_venta etiqueta a cada cliente con su
     # asignacion MAS RECIENTE, que puede ser una ruta oculta aunque el
-    # cliente tambien pertenezca a una visible (pasa con 1 de los 123 de
-    # ESF-D-012). Por eso no alcanza con descartar por codigo_ruta: solo se
+    # cliente tambien pertenezca a una visible (pasaba con 1 de los 123 de
+    # ESF-D-012, ya eliminada). Por eso no alcanza con descartar por codigo_ruta: solo se
     # esconde al cliente si TODAS sus rutas estan ocultas.
     if RUTAS_OCULTAS and not ruta:
         candidatos = [f["cliente_id"] for f in filas if f["codigo_ruta"] in RUTAS_OCULTAS]
