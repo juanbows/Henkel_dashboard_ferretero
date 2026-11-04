@@ -63,7 +63,13 @@ class _TransporteConReintento(httpx.BaseTransport):
 
 
 # Todas las consultas de esta API pasan por esta sesion httpx de PostgREST.
-supabase.postgrest.session._transport = _TransporteConReintento(supabase.postgrest.session._transport)
+# Va en HTTP/1.1, no en el HTTP/2 que trae postgrest: FastAPI atiende los
+# endpoints sincronos en varios hilos a la vez, y el cliente sincrono de httpx
+# compartiendo una sola conexion HTTP/2 entre hilos fallaba con
+# "LocalProtocolError: Invalid input StreamInputs.SEND_HEADERS in state 5"
+# cuando la pagina pedia varios endpoints juntos (2026-11-04). En HTTP/1.1 el
+# pool abre una conexion por peticion simultanea.
+supabase.postgrest.session._transport = _TransporteConReintento(httpx.HTTPTransport())
 
 app = FastAPI(title="Dashboard rutas ferretero — API")
 

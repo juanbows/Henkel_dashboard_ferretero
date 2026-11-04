@@ -1,6 +1,14 @@
 -- 2026-11-04 · Corrige coordenadas SEPARADAS de su rutero por la de Google que si encaja.
--- ESTADO: PENDIENTE DE APROBACION. No se ha ejecutado: pisa coordenadas existentes y en
--- varias el rutero contradice la zona (ver hoja "Correcciones propuestas" del Excel local).
+-- ESTADO: EJECUTADO el 2026-11-04 (11 de 13). Revisadas una por una ese dia con
+-- geocodificacion inversa de Google (que direccion corresponde al punto viejo y al nuevo)
+-- y dia por dia contra sus vecinas de visita. En 7 el punto viejo era otra direccion (p. ej.
+-- 'Cl. 32 Sur #27-94, Soacha' para 'CL 32 SUR 93 82'); 3331 estaba en Riohacha, donde
+-- ninguna ruta visita ninguna otra tienda, y sus visitas caen en dias de Santa Marta.
+-- NO se aplican 3087 y 3171 (comentadas abajo): sus dias se contradicen entre si (3171:
+-- 7 dias la ponen en Bello y los 2 de octubre en el centro de Medellin, que es lo que dicen
+-- su zona y su barrio). Quedan para verificar en campo.
+-- Google Places no esta habilitado en la llave (REQUEST_DENIED), asi que no se pudo
+-- confirmar por nombre del negocio.
 -- Cada update solo aplica si la coordenada sigue siendo la de antes (st_dwithin
 -- 1e-5 grados, ~1 m); la de antes queda en el comentario para poder revertir.
 --
@@ -49,9 +57,9 @@
 -- 3008: antes (6.174566, -75.613305) encajaba 0%; ahora ROOFTOP, Medellín (ESF-D-005), encaja 100% de 2 dias; se mueve 9.4 km
 update clientes set coordenadas = st_setsrid(st_makepoint(-75.572996, 6.2493184), 4326) where cliente_id = 3008 and st_dwithin(coordenadas, st_setsrid(st_makepoint(-75.613305, 6.174566), 4326), 0.00001);
 -- 3087: antes (6.254697, -75.567393) encajaba 33%; ahora ROOFTOP, Itagüí (ESF-D-005), encaja 67% de 3 dias; se mueve 9.9 km
-update clientes set coordenadas = st_setsrid(st_makepoint(-75.6064653, 6.1744609), 4326) where cliente_id = 3087 and st_dwithin(coordenadas, st_setsrid(st_makepoint(-75.567393, 6.254697), 4326), 0.00001);
+-- NO APLICADA (dias contradictorios): update clientes set coordenadas = st_setsrid(st_makepoint(-75.6064653, 6.1744609), 4326) where cliente_id = 3087 and st_dwithin(coordenadas, st_setsrid(st_makepoint(-75.567393, 6.254697), 4326), 0.00001);
 -- 3171: antes (6.249188, -75.566483) encajaba 22%; ahora ROOFTOP, Bello (ESF-D-006), encaja 78% de 9 dias; se mueve 9.6 km
-update clientes set coordenadas = st_setsrid(st_makepoint(-75.5570958, 6.335352899999999), 4326) where cliente_id = 3171 and st_dwithin(coordenadas, st_setsrid(st_makepoint(-75.566483, 6.249188), 4326), 0.00001);
+-- NO APLICADA (dias contradictorios): update clientes set coordenadas = st_setsrid(st_makepoint(-75.5570958, 6.335352899999999), 4326) where cliente_id = 3171 and st_dwithin(coordenadas, st_setsrid(st_makepoint(-75.566483, 6.249188), 4326), 0.00001);
 -- 2091: antes (4.852522, -74.261741) encajaba 0%; ahora RANGE_INTERPOLATED, Facatativa (ESF-D-007), encaja 100% de 1 dias; se mueve 10.9 km
 update clientes set coordenadas = st_setsrid(st_makepoint(-74.35282289999999, 4.8163971), 4326) where cliente_id = 2091 and st_dwithin(coordenadas, st_setsrid(st_makepoint(-74.261741, 4.852522), 4326), 0.00001);
 -- 2093: antes (4.807849, -74.099194) encajaba 0%; ahora ROOFTOP, Chia (ESF-D-007), encaja 100% de 1 dias; se mueve 7.7 km
