@@ -6,7 +6,7 @@
 ## 1. Qué hay en la base hoy
 
 4 regionales con rutas (Centro, Antioquia, Costa y Oriente), 12 rutas, 32.162 visitas
-de rutero, 6.087 tiendas (4.267 con coordenada) y 54.326 filas de venta.
+de rutero, 6.087 tiendas (4.344 con coordenada) y 54.326 filas de venta.
 
 | Ruta | Regional | Rutero 2026 | Ventas cargadas | Distribuidor |
 |---|---|---|---|---|
@@ -98,8 +98,26 @@ reglas que aplicaban están escritas en las cabeceras de los SQL.
 2. **Deploy.** El sitio en vivo corre `c46b38b`, publicado el 2026-10-29. Cualquier
    cambio de código posterior se ve solo después de correr
    `python3 scripts/vercel_deploy.py`. Eso queda a decisión del usuario.
-3. **Geocodificar** las tiendas sin coordenada. Donde más faltan es en ESF-D-006 (256)
-   y ESF-D-007 (121).
+3. **Coordenadas por revisar.** El 2026-11-04 se geocodificaron con Google 68 tiendas
+   de rutero sin coordenada (`20261104_geocodificacion_pendientes_regionales.sql`) y se
+   validaron contra el rutero (`supabase/etl/rectificar_por_rutero.py`). Criterio: un
+   rutero se recorre en el día, así que cada tienda debe quedar a 2,5 km o menos de sus
+   vecinas de visita en al menos la mitad de sus días. Con eso se agregaron 9 más
+   (`..._rellenos.sql`) y quedan:
+   - **13 correcciones propuestas, pendientes de aprobación**
+     (`20261104_rectificacion_por_rutero_correcciones.sql`, sin ejecutar). Son tiendas
+     cuya coordenada actual queda lejos de su rutero y para las que Google da otra que
+     sí encaja. En varias, el rutero contradice la zona: por ejemplo, una de zona
+     Riohacha se movería 145 km a Santa Marta.
+   - **205 tiendas de rutero sin coordenada** que Google no resuelve: sin dirección
+     útil, número o cruce que Google no encuentra, o municipio dudoso.
+   - **113 tiendas con coordenada separada de su rutero** que no se pudieron corregir.
+     En la mayoría, Google confirma que la dirección registrada queda ahí, así que el
+     problema es la dirección del maestro o el orden del rutero, no la geocodificación.
+
+   La lista para revisar a mano está en `PDV_Revisar_Coordenadas_20261104.xlsx`, en la
+   raíz. Tiene nombres y direcciones, está ignorada por git y solo existe en la máquina
+   donde se generó. Trae enlaces a Google Maps y columnas para la coordenada corregida.
 4. **Otros:**
    - Faltan ruteros de octubre en Costa y Oriente, y de septiembre en Oriente.
    - JS Tools cae 72,7 % en agosto, tal como viene en el archivo.
