@@ -120,8 +120,26 @@ reglas que aplicaban están escritas en las cabeceras de los SQL.
      con geocodificación inversa de Google qué dirección corresponde al punto viejo
      (en 7 era otra dirección) y, día por día, la distancia a sus vecinas de visita.
      No se aplicaron 3087 y 3171 porque sus días se contradicen; quedan para campo.
-   - **205 tiendas de rutero sin coordenada** que Google no resuelve: sin dirección
-     útil, número o cruce que Google no encuentra, o municipio dudoso.
+   - **Tiendas de rutero sin coordenada.** El 2026-11-04 quedaron 205. El 2026-11-10 una
+     segunda pasada (`supabase/etl/geocodificar_por_cruce_y_rutero.py`,
+     `20261110_geocodificacion_por_cruce_y_rutero.sql`, ejecutado) llenó 34 más con
+     candidatos nuevos que también tienen que encajar en el rutero:
+
+     | Tipo | Cantidad | Qué es |
+     |---|---|---|
+     | Cruce | 20 | La esquina de la vía con su cruce ("Carrera 10 & Calle 21") |
+     | Dirección en la zona de sus vecinas | 8 | La misma dirección, con Google buscando primero donde están sus vecinas de visita |
+     | Misma cuadra | 3 | Google acierta la vía y el cruce, y solo cambia la puerta |
+     | Dirección exacta | 3 | Rescatadas por mejoras de lectura, como "CR 7 N 55 52" |
+
+     Quedan 171, más las 2 "tiendas" de Pacífico que son eventos:
+     - 47: Google no reconoce el cruce.
+     - 34: sin dirección legible (manzana y lote, solo el barrio).
+     - 31: de Costa, con coordenada en el rutero de noviembre, pero apilada sobre otras
+       tiendas.
+     - 30: número, vía, letra o Sur que no coinciden.
+     - 25: Google devuelve otro municipio o el centro del pueblo.
+     - El resto no encaja en su rutero o no tiene días evaluables.
    - **115 tiendas con coordenada separada de su rutero** que no se pudieron corregir:
      67 a 5–10 km de sus vecinas de visita, 46 a 10–30 km y 2 a más de 30 km. La peor es
      la 3445 (ESF-D-017): su dirección es de Lorica, pero se visita en días de
