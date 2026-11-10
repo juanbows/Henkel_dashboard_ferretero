@@ -149,6 +149,8 @@ reglas que aplicaban están escritas en las cabeceras de los SQL.
      tienda con sedes en dos ciudades. La venta está congelada y no se tocó.
    - JS Tools cae 72,7 % en agosto, tal como viene en el archivo.
    - El listado de todas las tiendas tarda unos 6 s.
+5. **Decisiones pendientes de la auditoría del 2026-11-10.** Ver la sección 5. No se
+   tocó nada; cada punto espera la respuesta del usuario.
 
 Hecho el 2026-11-04: se eliminaron de la base las rutas papeleras ESF-D-012 y 099,
 con sus visitas y sus tiendas exclusivas sin venta. Ver la cabecera de
@@ -158,6 +160,78 @@ mismos IDs y valores (`20261110_restaura_rutas_001_002.sql`, generado con
 `supabase/etl/restaurar_rutas_eliminadas.py`). El respaldo
 (`.claude/respaldos/rutas_papeleras_20261104.json`) solo existe en la máquina original
 y todavía tiene las filas de 012 y 099, por si hicieran falta.
+
+## 5. Auditoría ruta por ruta y mes por mes (2026-11-10)
+
+Se revisó el rutero, la venta y el maestro de tiendas de las 14 rutas, y se comparó
+la venta de la base, mes a mes, contra los 7 consolidados de `Ventas/`. Fue solo
+lectura: no se cambió nada.
+
+### Preguntas para el usuario (pendientes)
+
+1. **Julio 2026 de Centro incompleto.** Faltan 176 filas ($17,3 M) de las hojas
+   "Corbeta Cundinamarca" (ESF-D-007: 112 filas, $11,5 M) y "Corbeta Boyacá"
+   (ESF-D-009: 64 filas, $5,8 M) del Consolidado Corbeta Centro. La carga del
+   2026-10-27 dio esas hojas por ya cargadas, pero julio no lo estaba. El faltante
+   está repartido en todos los días del mes, no es un corte de fecha. ¿Se cargan, con
+   el mismo criterio con que se aprobaron las 430 filas de mayo?
+2. **Unifel, mayo 2025.** 31 filas ($6,0 M) traen Periodo 202505 y Fecha 2024-05, y
+   se descartaron como si fueran de 2024. Parece un error de año en la fecha. ¿Se
+   cargan en mayo de 2025?
+3. **ESF-D-007, enero a junio 2026, casi en $0** (0,1–1,7 M y 1 o 2 clientes por mes),
+   aunque tiene rutero completo. En el consolidado actual esa venta viene con RV HENKEL
+   "0", es decir, sin ESF. En agosto, otro archivo ("sell out.xlsx") le daba $29,1 M en
+   marzo, $38,5 M en abril y $30,7 M en mayo (cabeceras de
+   `20260810_fecha_entrega_ventas.sql` y `20260807_ventas_007_mayo_sin_producto.sql`).
+   Esas filas ya no están en la base, se perdieron en alguna recarga, y ese archivo no
+   está en `Ventas/`. ¿El usuario tiene "sell out.xlsx"? Sin él no se recupera.
+4. **36 coordenadas falsas** que ponen tiendas en un punto donde no están:
+   - 25 tiendas SOLO_VENTAS de Bogotá (cliente_id 2287–2870), con direcciones
+     distintas, todas en (4.28347, -74.17536), cerca de Sibaté. No sale de ningún SQL
+     del repo.
+   - 11 tiendas en (4.58093, -74.07780), donde Google devolvió el mismo punto para
+     direcciones distintas (`geocodificacion_completa.sql`): 590, 935, 1319, 1338,
+     1375, 1376, 1377, 2291, 2432, 2501 y 2581.
+
+   ¿Se dejan en null para que pasen a "pendientes de geocodificar"?
+5. **Tiendas duplicadas.**
+   - 35 grupos con el mismo nombre y la misma dirección. En 16 de ellos las dos copias
+     están en la misma ruta, así que la ruta cuenta la misma tienda dos veces.
+   - 4 NIT repetidos con la misma dirección. Los otros 37 NIT repetidos son sedes con
+     direcciones distintas, y eso es normal.
+
+   ¿Se arma la lista para que el usuario apruebe cuáles se unen? Va junto con el
+   pendiente 1 de la sección 3.
+6. **Rarezas del rutero que vienen así de la fuente.** ¿Se corrigen, o se quitan las
+   filas?
+   - 8 domingos con visitas: 2026-01-18 y 01-25 (014, 016, 011), 03-29 (005, 011),
+     04-05 (010, Domingo de Resurrección) y 04-26 (009).
+   - La tienda 741 (Soacha) aparece en el rutero de ESF-D-015 (Santander) el 2026-07-23
+     y el 08-13. Seguramente es un cruce de ID equivocado.
+   - Las "tiendas" 6767 y 6768 de Pacífico, que son eventos (ver la sección 3, punto 3).
+
+### Lo que está bien o ya estaba explicado
+
+- **Rutero:** de lunes a sábado, con entre 7 y 25 visitas por día. Ninguna tienda se
+  repite el mismo día en la misma ruta. Los meses "copiados" son el plan semanal
+  repetido: febrero y marzo de 2026 empiezan los dos en domingo.
+  - Junio de Centro (008 a 011) solo trae del 18 al 30.
+  - Los días de 1 a 3 visitas a fin de octubre son el corte del archivo.
+- **Venta contra archivos:** Corbeta Medellín, Corbeta Santander, JS Tools, Logística,
+  Tiendas S.A. y Unifel cuadran mes a mes. Las diferencias pequeñas son filas idénticas
+  del archivo que se descartaron a propósito. Logística trae marzo de 2026 repetido
+  entero (131 filas dobles) y la base guarda una sola copia.
+  - Las diferencias de 2025 en Centro son los 109 duplicados exactos que borró
+    `20260902110000_borra_ventas_duplicadas_del_archivo_fuente.sql`.
+  - Las de mayo de 2026 son de fecha, no de monto.
+- **Negativos y ceros:**
+  - Los 3.381 valores negativos son devoluciones (cantidad negativa). 3.022 de ellos
+    anulan una venta del mismo valor.
+  - Los 582 valores en cero tienen cantidad positiva, así que parecen bonificaciones.
+- **Filas sin cliente:** las 270 son "consumidor final" de JS Tools, a propósito.
+- **Rutero contra venta:** en Centro, entre el 40 % y el 90 % de la venta del mes es
+  de tiendas del rutero. En Costa y Oriente baja al 2–20 %, por los duplicados SGI /
+  SOLO_VENTAS del pendiente 1 de la sección 3.
 
 ## 4. Preparar otra máquina
 
