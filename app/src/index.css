@@ -1,26 +1,124 @@
 @import "tailwindcss";
 
-/* Paleta oficial Henkel — henkel-brand-hub.com/brand-design/colors.html */
+/* Paleta oficial Henkel — henkel-brand-hub.com/brand-design/colors.html
+   Regla de uso (rediseño 2026-11-10): el rojo de marca es identidad y
+   selección (logo, pestaña activa, ruta elegida en el mapa). Para "malo",
+   "cae" o "alerta" hay colores de estado propios, siempre con ícono. */
 @theme inline {
   --color-brand-red: #E1000F;
   --color-brand-green: #175641;
   --color-brand-orange: #FBA700;
   --color-brand-aqua: #005FBE;
+  --color-brand-navy: #28325A;
   --color-brand-warm-grey: #DED7D6;
   --color-brand-sage: #BFCFBE;
-  --color-text-body: #3B3B3B;
-  --color-surface: #F9F9F9;
+
+  --color-text-body: #1F2933;
+  --color-surface: #F6F7F9;
+
+  /* Estado (texto sobre blanco, todos >= 4,5:1) */
+  --color-positive: #0E7A4F;
+  --color-positive-bg: #ECF8F2;
+  --color-negative: #B42318;
+  --color-negative-bg: #FEF1F0;
+  --color-warning: #B54708;
+  --color-warning-bg: #FFF7E6;
 
   --font-brand: "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-base: "Segoe UI", -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-base: "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Grises con contraste AA para texto. El gris 400 de Tailwind (#9CA3AF) da
+   2,5:1 sobre blanco y se usaba para encabezados de tabla, notas y fechas.
+   Se oscurece toda la escala de texto; el 200/300 queda para bordes y
+   separadores, nunca para texto que haya que leer. */
+@theme {
+  --color-gray-400: #6B7280; /* 4,8:1 */
+  --color-gray-500: #5B6470; /* 5,9:1 */
+  --color-gray-600: #4B5563; /* 7,6:1 */
 }
 
 :root {
   background-color: var(--color-surface);
   color: var(--color-text-body);
   font-family: var(--font-base);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 h1, h2, h3, h4, .brand-font {
   font-family: var(--font-brand);
+  letter-spacing: -0.01em;
+}
+
+/* Cifras alineadas en columna: montos y conteos no "bailan". */
+table,
+.cifra {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Foco visible para quien navega con teclado (no aparece con el mouse). */
+:where(button, a, select, input, [role="button"], tr[tabindex]):focus-visible {
+  outline: 2px solid var(--color-brand-aqua);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Selector con chevron propio (el nativo cambia según el sistema operativo). */
+.select-hk {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236B7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 16px;
+}
+
+/* --- Movimiento (todo se apaga con "reducir movimiento") --------------- */
+
+@keyframes hk-aparecer {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes hk-entrar-derecha {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes hk-brillo {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+@keyframes hk-crecer {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+.animar-aparecer {
+  animation: hk-aparecer 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.animar-entrar-derecha {
+  animation: hk-entrar-derecha 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* Barras de gráfico que crecen desde la base, con un pequeño desfase. */
+.animar-crecer {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: hk-crecer 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Esqueleto de carga: misma forma que el contenido que va a llegar. */
+.esqueleto {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #ECEEF2 0%, #F5F6F8 40%, #ECEEF2 80%);
+  background-size: 200% 100%;
+  animation: hk-brillo 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animar-aparecer,
+  .animar-entrar-derecha,
+  .animar-crecer,
+  .esqueleto {
+    animation: none !important;
+  }
 }

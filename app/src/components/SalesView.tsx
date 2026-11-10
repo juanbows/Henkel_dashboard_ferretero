@@ -12,6 +12,7 @@ import {
 } from "../api";
 import { GraficoVentaMensualCliente } from "./GraficoVentaMensualCliente";
 import { GraficoDistribucionCategoria } from "./GraficoDistribucionCategoria";
+import { AvisoError, FilasEsqueleto } from "./ui";
 import { ResumenVentas } from "./ResumenVentas";
 import { etiquetaRegional, ordenarRegionales, referenciaMapaRegional } from "../data/regionales";
 
@@ -38,12 +39,13 @@ const UMBRAL_RACHA_POSITIVA = 5;
 type NivelAlerta = "atencion" | "riesgo" | "critico" | "constante" | "leal" | "excepcional";
 
 const ESTILO_ALERTA: Record<NivelAlerta, string> = {
-  atencion: "bg-amber-500/10 text-amber-600",
-  riesgo: "bg-orange-500/10 text-orange-600",
-  critico: "bg-brand-red/10 text-brand-red",
-  constante: "bg-emerald-400/10 text-emerald-600",
-  leal: "bg-emerald-600/10 text-emerald-700",
-  excepcional: "bg-brand-green/10 text-brand-green",
+  // Colores de estado, no el rojo de marca (ese queda para identidad y selección).
+  atencion: "bg-warning-bg text-warning ring-1 ring-warning/15",
+  riesgo: "bg-orange-50 text-orange-700 ring-1 ring-orange-200",
+  critico: "bg-negative-bg text-negative ring-1 ring-negative/20",
+  constante: "bg-positive-bg text-positive ring-1 ring-positive/15",
+  leal: "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200",
+  excepcional: "bg-brand-green/10 text-brand-green ring-1 ring-brand-green/20",
 };
 
 // El rango es identidad del cliente, no una señal de urgencia: va en tonos
@@ -54,7 +56,7 @@ const ESTILO_RANGO: Record<string, string> = {
   DIAMANTE: "bg-sky-50 text-sky-700 ring-1 ring-sky-200",
   ORO: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",
   RECUPERAR: "bg-rose-50 text-rose-700 ring-1 ring-rose-200",
-  DISTRIBUIDOR: "bg-gray-100 text-gray-500 ring-1 ring-gray-200",
+  DISTRIBUIDOR: "bg-gray-100 text-gray-600 ring-1 ring-gray-200",
 };
 
 function RangoTienda({ rango }: { rango: string | null }) {
@@ -69,7 +71,7 @@ function RangoTienda({ rango }: { rango: string | null }) {
   }
   const estilo = ESTILO_RANGO[rango] ?? "bg-gray-100 text-gray-500 ring-1 ring-gray-200";
   return (
-    <span className={`inline-block ${estilo} text-[10px] font-semibold tracking-wide px-2 py-0.5 rounded whitespace-nowrap`}>
+    <span className={`inline-block ${estilo} text-[11px] font-semibold tracking-wide px-2 py-0.5 rounded-full whitespace-nowrap`}>
       {rango}
     </span>
   );
@@ -97,17 +99,17 @@ function ListaProductos({ productos, vacio }: { productos: ProductoCompra[]; vac
                 {p.producto} {p.marca && <span className="text-gray-400">· {p.marca}</span>}
                 {esDevolucion && <EtiquetaDevolucion />}
               </span>
-              <span className={`font-semibold shrink-0 ${esDevolucion ? "text-brand-red" : "text-gray-900"}`}>
+              <span className={`font-semibold shrink-0 ${esDevolucion ? "text-negative" : "text-gray-900"}`}>
                 {p.valor != null ? formatoCOP(p.valor) : "N/D"}
               </span>
             </div>
             <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
               <div
-                className={`h-full rounded-full ${esDevolucion ? "bg-brand-red" : "bg-brand-aqua"}`}
+                className={`h-full rounded-full ${esDevolucion ? "bg-negative" : "bg-brand-aqua"}`}
                 style={{ width: `${Math.max(4, (Math.abs(p.valor ?? 0) / maxAbs) * 100)}%` }}
               />
             </div>
-            <div className="text-[10px] text-gray-400 mt-0.5">
+            <div className="text-xs text-gray-400 mt-0.5">
               {Math.abs(p.cantidad)} unidades
               {p.vecesComprado != null && (
                 <span> · promedio de {p.vecesComprado} {p.vecesComprado === 1 ? "compra" : "compras"}</span>
@@ -134,7 +136,7 @@ function AlertaTienda({ cliente }: { cliente: ClienteResumen }) {
   if (cliente.visitas_sin_venta >= UMBRAL_VISITAS_SIN_VENTA) {
     const nivel = nivelVisitasSinVenta(cliente.visitas_sin_venta);
     return (
-      <span className={`inline-flex items-center gap-1 ${ESTILO_ALERTA[nivel]} text-[11px] font-medium px-2 py-1 rounded-full whitespace-nowrap`}>
+      <span className={`inline-flex items-center gap-1 ${ESTILO_ALERTA[nivel]} text-xs font-medium px-2 py-1 rounded-full whitespace-nowrap`}>
         <AlertTriangle size={11} /> {cliente.visitas_sin_venta} visitas sin venta
       </span>
     );
@@ -142,7 +144,7 @@ function AlertaTienda({ cliente }: { cliente: ClienteResumen }) {
   if (cliente.meses_consecutivos_comprando >= UMBRAL_RACHA_POSITIVA) {
     const nivel = nivelRachaPositiva(cliente.meses_consecutivos_comprando);
     return (
-      <span className={`inline-flex items-center gap-1 ${ESTILO_ALERTA[nivel]} text-[11px] font-medium px-2 py-1 rounded-full whitespace-nowrap`}>
+      <span className={`inline-flex items-center gap-1 ${ESTILO_ALERTA[nivel]} text-xs font-medium px-2 py-1 rounded-full whitespace-nowrap`}>
         <Flame size={11} /> {cliente.meses_consecutivos_comprando} meses seguidos comprando
       </span>
     );
@@ -156,7 +158,7 @@ function AlertaTienda({ cliente }: { cliente: ClienteResumen }) {
 // para que no se confunda con una venta normal.
 function EtiquetaDevolucion() {
   return (
-    <span className="inline-flex items-center gap-1 bg-brand-red/10 text-brand-red text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap">
+    <span className="inline-flex items-center gap-1 bg-negative-bg text-negative text-xs font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap">
       <Undo2 size={10} /> Devolución
     </span>
   );
@@ -323,9 +325,9 @@ export function SalesView({
           <select
             value={ruta}
             onChange={(e) => setRuta(e.target.value)}
-            className="border border-gray-200 rounded-md px-3 py-2.5 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua shadow-sm"
+            className="select-hk rounded-lg border border-gray-300 pl-3 pr-9 py-2.5 text-sm text-text-body bg-white outline-none shadow-sm transition-colors hover:border-gray-400 focus:border-brand-aqua focus:ring-2 focus:ring-brand-aqua/20"
           >
-            <option value="">Elegí una ruta…</option>
+            <option value="">Elige una ruta…</option>
             {rutasPorRegional.map((g) => (
               <optgroup key={g.regional} label={etiquetaRegional(g.regional)}>
                 {g.rutas.map((r) => (
@@ -338,12 +340,12 @@ export function SalesView({
             ))}
           </select>
           <div className="relative flex-1 max-w-sm">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
               placeholder="Buscar tienda por nombre o NIT…"
-              className="w-full border border-gray-200 rounded-md pl-8 pr-3 py-2.5 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua shadow-sm"
+              className="w-full rounded-lg border border-gray-300 pl-9 pr-3 py-2.5 text-sm text-text-body bg-white outline-none shadow-sm transition-colors placeholder:text-gray-400 hover:border-gray-400 focus:border-brand-aqua focus:ring-2 focus:ring-brand-aqua/20"
             />
           </div>
           {!sinCriterio && (
@@ -353,13 +355,17 @@ export function SalesView({
           )}
         </div>
 
-        <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
-          {errorApi && <div className="p-4 text-xs text-brand-red">No se pudo cargar ({errorApi}).</div>}
-          {cargando && <div className="p-12 text-sm text-gray-400 text-center">Cargando tiendas…</div>}
+        <div className="bg-white border border-gray-200 rounded-2xl overflow-clip shadow-sm">
+          {errorApi && (
+            <div className="p-4">
+              <AvisoError compacto />
+            </div>
+          )}
+          {cargando && <FilasEsqueleto filas={8} columnas={6} />}
           {!cargando && !errorApi && sinCriterio && (
             <div className="p-12 text-center">
               <Search size={22} className="mx-auto text-gray-300 mb-3" />
-              <p className="text-sm text-gray-500">Buscá una tienda por nombre o NIT, o elegí una ruta.</p>
+              <p className="text-sm text-gray-500">Busca una tienda por nombre o NIT, o elige una ruta.</p>
               <p className="text-xs text-gray-400 mt-1">
                 Hay {clientes.length.toLocaleString("es-CO")} tiendas activas; se listan al filtrar.
               </p>
@@ -375,9 +381,10 @@ export function SalesView({
             </div>
           )}
           {!cargando && !sinCriterio && clientesFiltrados.length > 0 && (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-clip">
               <table className="w-full text-left text-sm">
-                <thead className="bg-gray-50/70 text-gray-400 border-b border-gray-100">
+                {/* Encabezado fijo al hacer scroll por cientos de tiendas. */}
+                <thead className="sticky -top-10 z-10 bg-gray-50 text-gray-500 shadow-[0_1px_0_0_#E5E7EB]">
                   <tr>
                     <th className="pl-4 pr-2 py-3 w-6"></th>
                     <th className="px-2 py-3 font-semibold uppercase tracking-wider text-xs">Tienda</th>
@@ -394,26 +401,39 @@ export function SalesView({
                     const abierto = expandido === c.cliente_id;
                     return (
                       <Fragment key={c.cliente_id}>
-                        <tr onClick={() => toggleExpandir(c.cliente_id)} className={`cursor-pointer hover:bg-gray-50/80 ${abierto ? "bg-brand-aqua/5" : ""}`}>
+                        <tr
+                          onClick={() => toggleExpandir(c.cliente_id)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              toggleExpandir(c.cliente_id);
+                            }
+                          }}
+                          tabIndex={0}
+                          aria-expanded={abierto}
+                          className={`cursor-pointer transition-colors ${
+                            abierto ? "bg-brand-red/[0.04] shadow-[inset_3px_0_0_0_var(--color-brand-red)]" : "hover:bg-gray-50"
+                          }`}
+                        >
                           <td className="pl-4 pr-2 py-3 text-gray-400">
                             {abierto ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                           </td>
                           <td className="px-2 py-3 text-gray-800 font-medium truncate max-w-[16rem]">{c.nombre}</td>
                           <td className="px-2 py-3"><RangoTienda rango={c.rango} /></td>
                           <td className="px-2 py-3 text-gray-500 whitespace-nowrap">
-                            {c.primera_visita ? formatoFechaCorta(c.primera_visita) : <span className="text-gray-300 italic">—</span>}
+                            {c.primera_visita ? formatoFechaCorta(c.primera_visita) : <span className="text-gray-300">—</span>}
                           </td>
                           <td className="px-2 py-3 text-gray-500 whitespace-nowrap">
-                            {c.ultima_visita ? formatoFechaCorta(c.ultima_visita) : <span className="text-gray-300 italic">nunca</span>}
+                            {c.ultima_visita ? formatoFechaCorta(c.ultima_visita) : <span className="text-gray-400">nunca</span>}
                           </td>
                           <td className="px-2 py-3 text-gray-500 whitespace-nowrap">
-                            {c.ultima_compra ? formatoFechaCorta(c.ultima_compra) : <span className="text-gray-300 italic">sin atribuir</span>}
+                            {c.ultima_compra ? formatoFechaCorta(c.ultima_compra) : <span className="text-gray-400">sin atribuir</span>}
                           </td>
                           <td className="px-2 py-3 text-right whitespace-nowrap">
                             {c.monto_ultima_compra != null ? (
                               <div className="flex items-center justify-end gap-1.5">
                                 {c.monto_ultima_compra < 0 && <EtiquetaDevolucion />}
-                                <span className={`font-semibold ${c.monto_ultima_compra < 0 ? "text-brand-red" : "text-gray-800"}`}>
+                                <span className={`font-semibold ${c.monto_ultima_compra < 0 ? "text-negative" : "text-gray-800"}`}>
                                   {formatoCOP(c.monto_ultima_compra)}
                                 </span>
                               </div>
@@ -472,7 +492,7 @@ export function SalesView({
                                               ? "Abrir la ubicación exacta de la tienda en Google Maps"
                                               : "Esta tienda no tiene coordenada confirmada — se busca por dirección, la ubicación puede ser aproximada"
                                           }
-                                          className="shrink-0 inline-flex items-center gap-1 text-[11px] font-medium text-brand-aqua hover:underline"
+                                          className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-brand-aqua hover:underline"
                                         >
                                           <ExternalLink size={11} />
                                           {detalle.lat != null && detalle.lon != null ? "Abrir en Maps" : "Buscar en Maps"}
@@ -481,7 +501,7 @@ export function SalesView({
                                     )}
                                     <div className="grid grid-cols-3 gap-2 mb-3">
                                       <div className="bg-white rounded-lg border border-gray-100 p-2.5">
-                                        <div className="text-[10px] uppercase text-gray-400 font-semibold flex items-center gap-1">
+                                        <div className="text-xs uppercase text-gray-400 font-semibold flex items-center gap-1">
                                           <Calendar size={11} /> Última visita
                                         </div>
                                         <div className="text-sm font-semibold text-gray-800 mt-0.5">
@@ -489,7 +509,7 @@ export function SalesView({
                                         </div>
                                       </div>
                                       <div className="bg-white rounded-lg border border-gray-100 p-2.5">
-                                        <div className="text-[10px] uppercase text-gray-400 font-semibold flex items-center gap-1">
+                                        <div className="text-xs uppercase text-gray-400 font-semibold flex items-center gap-1">
                                           <ShoppingCart size={11} /> Última compra
                                         </div>
                                         <div className="text-sm font-semibold text-gray-800 mt-0.5">
@@ -500,7 +520,7 @@ export function SalesView({
                                             <span
                                               className={`text-xs font-medium ${
                                                 detalle.monto_ultima_compra != null && detalle.monto_ultima_compra < 0
-                                                  ? "text-brand-red"
+                                                  ? "text-negative"
                                                   : "text-brand-aqua"
                                               }`}
                                             >
@@ -511,7 +531,7 @@ export function SalesView({
                                         )}
                                       </div>
                                       <div className="bg-white rounded-lg border border-gray-100 p-2.5">
-                                        <div className="text-[10px] uppercase text-gray-400 font-semibold flex items-center gap-1">
+                                        <div className="text-xs uppercase text-gray-400 font-semibold flex items-center gap-1">
                                           <Calendar size={11} /> Frecuencia de compra
                                         </div>
                                         {(() => {
@@ -544,7 +564,7 @@ export function SalesView({
                                         <Package size={14} /> Sugeridos para la próxima visita
                                       </div>
                                     </div>
-                                    <p className="text-[11px] text-gray-500 mb-2 leading-relaxed">
+                                    <p className="text-xs text-gray-500 mb-2 leading-relaxed">
                                       {detalle.ultima_compra ? (
                                         <>
                                           Productos que esta tienda ya compró antes y <span className="font-medium">no llevó
@@ -558,7 +578,7 @@ export function SalesView({
                                       productos={detalle.productosSugeridos}
                                       vacio="Sin productos recurrentes que no haya llevado la última vez."
                                     />
-                                    <p className="text-[10px] text-gray-400 mt-1.5 leading-relaxed">
+                                    <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
                                       Van ordenados por lo que más le compró históricamente, así arriba queda lo que
                                       más peso tiene para esta tienda. <span className="font-medium">El monto y las
                                       unidades son el promedio real por compra (cuánto lleva cada vez que lo pide,
@@ -567,14 +587,14 @@ export function SalesView({
                                     </p>
                                   </div>
                                   <div className="col-span-12 lg:col-span-7">
-                                    <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2">Venta mensual real</div>
+                                    <div className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Venta mensual real</div>
                                     <div className="bg-white rounded-lg border border-gray-100 p-2">
                                       <GraficoVentaMensualCliente
                                         serie={detalle.serieMensual}
                                         onClickMes={(mes) => verProductosDeMes(c.cliente_id, mes)}
                                       />
                                     </div>
-                                    <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2 mt-4">
+                                    <div className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2 mt-4">
                                       Distribución por categoría — promedio mensual
                                     </div>
                                     <div className="bg-white rounded-lg border border-gray-100 p-3">
@@ -586,7 +606,7 @@ export function SalesView({
 
                                     {mesProductos && (
                                       <div className="bg-white rounded-lg border border-gray-100 p-2.5 mt-2">
-                                        <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2 flex items-center gap-1.5">
+                                        <div className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2 flex items-center gap-1.5">
                                           <Package size={12} /> Productos de {formatoMesAnio(mesProductos)}
                                         </div>
                                         {productosMesCargando && <div className="text-xs text-gray-400 py-2">Cargando…</div>}
@@ -614,7 +634,7 @@ export function SalesView({
           )}
         </div>
 
-        <p className="text-[11px] text-gray-400 leading-relaxed px-1">
+        <p className="text-xs text-gray-400 leading-relaxed px-1">
           Casi toda la venta queda atribuida a una tienda: solo las ventas a “consumidor final” o “cliente por mostrador” de
           los distribuidores ($6,9M) no tienen tienda. Lo que no resuelve del todo es el producto: el 1,3% del valor ($79M)
           llega sin código del catálogo y solo con descripción libre. "Alerta" es una señal simple: visitas sin venta detrás

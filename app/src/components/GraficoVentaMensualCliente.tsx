@@ -158,7 +158,7 @@ export function GraficoVentaMensualCliente({
         >
           <div className="text-gray-500 capitalize mb-1">{formatoMesLargo(activo.mes)}</div>
           <div className="font-semibold text-gray-900">{formatoCOPCompacto(activo.valor_total)}</div>
-          {onClickMes && <div className="text-[10px] text-brand-aqua mt-1">Clic para ver productos</div>}
+          {onClickMes && <div className="text-xs text-brand-aqua mt-1">Clic para ver productos</div>}
         </div>
       )}
     </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { fetchPuntosVenta, fetchRecorrido, type Recorrido } from "../api";
+import { ChevronDown } from "lucide-react";
 import { ocultarPantallaCarga, pasoDeCarga } from "../pantallaCarga";
 
 // Henkel Brand Hub — henkel-brand-hub.com/brand-design/colors.html
@@ -22,6 +23,33 @@ type PropiedadesPunto = {
 
 const RUTA_VACIA: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
+const sinMovimiento = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+// Flecha de dirección para el recorrido (se dibuja una vez en un canvas, sin
+// depender de las fuentes del estilo del mapa).
+function imagenFlecha() {
+  const lado = 24;
+  const lienzo = document.createElement("canvas");
+  lienzo.width = lado;
+  lienzo.height = lado;
+  const g = lienzo.getContext("2d")!;
+  g.strokeStyle = HK_DARK_BLUE;
+  g.lineWidth = 3.2;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  g.beginPath();
+  g.moveTo(9, 6);
+  g.lineTo(16, 12);
+  g.lineTo(9, 18);
+  g.stroke();
+  return g.getImageData(0, 0, lado, lado);
+}
+
+type PuntoRutaFeature = GeoJSON.Feature<GeoJSON.Point, { orden_visita: number }>;
+const coleccion = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: "FeatureCollection", features });
+const linea = (coords: [number, number][]): GeoJSON.FeatureCollection =>
+  coleccion(coords.length >= 2 ? [{ type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: {} }] : []);
+
 // Encuadra el mapa a los puntos visibles. Desde que hay rutas fuera de
 // Bogotá (Costa, Cali, Medellín, Santander), quedarse en el centro fijo de Bogotá al
 // elegir una ruta o regional mostraba un mapa vacío.
@@ -39,12 +67,15 @@ export function MapView({
   regional,
   mes,
   diaSeleccionado,
+  paradaResaltada = null,
 }: {
   rutaSeleccionada: string;
   /** "" = todas las regionales */
   regional: string;
   mes: string;
   diaSeleccionado: string | null;
+  /** cliente_id sobre el que está el cursor en el panel de ruta */
+  paradaResaltada?: number | null;
 }) {
   const contenedorRef = useRef<HTMLDivElement>(null);
   const mapaRef = useRef<maplibregl.Map | null>(null);
@@ -59,6 +90,8 @@ export function MapView({
   // Pidiendo los puntos de otra ruta, regional o mes: con más de 1 MB en el
   // listado completo, el mapa quedaba quieto unos segundos sin dar señal.
   const [cargandoPuntos, setCargandoPuntos] = useState(false);
+  const [leyendaAbierta, setLeyendaAbierta] = useState(true);
+  const animacionRef = useRef<number | null>(null);
 
   // Inicializa el mapa una sola vez.
   useEffect(() => {
@@ -69,11 +102,16 @@ export function MapView({
       style: ESTILO_MAPA,
       center: CENTRO_BOGOTA,
       zoom: 10.4,
+      // Créditos plegados en un botón (i): la barra completa tapaba la leyenda.
+      attributionControl: { compact: true },
     });
     mapaRef.current = mapa;
     mapa.addControl(new maplibregl.NavigationControl(), "top-right");
 
     mapa.on("load", () => {
+      // Los créditos arrancan desplegados aun en modo compacto; se pliegan al
+      // botón (i) para no tapar la leyenda cuando el mapa queda angosto.
+      mapa.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
       pasoDeCarga("Cargando los puntos de venta…");
       setMapaListo(true);
     });
@@ -118,8 +156,9 @@ export function MapView({
           source: "puntos-venta",
           filter: ["has", "point_count"],
           paint: {
-            "circle-color": HK_DARK_BLUE,
-            "circle-opacity": 0.85,
+            // Más oscuro cuanto más grande: se lee la densidad de un vistazo.
+            "circle-color": ["step", ["get", "point_count"], "#5A6796", 25, "#3D4979", 100, HK_DARK_BLUE],
+            "circle-opacity": 0.9,
             "circle-radius": ["step", ["get", "point_count"], 14, 25, 18, 100, 24, 300, 30],
             "circle-stroke-width": 2,
             "circle-stroke-color": "#ffffff",
@@ -153,12 +192,49 @@ export function MapView({
         });
 
         // Fuentes de la ruta seleccionada — vacías hasta que se elija una.
+        // Recorrido del día: línea fina con borde blanco (se lee sobre cualquier
+        // calle), flechas de dirección y paradas numeradas en rojo de marca.
         mapa.addSource("ruta-linea", { type: "geojson", data: RUTA_VACIA });
+        mapa.addLayer({
+          id: "ruta-linea-borde",
+          type: "line",
+          source: "ruta-linea",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#ffffff", "line-width": 6, "line-opacity": 0.9 },
+        });
         mapa.addLayer({
           id: "ruta-linea",
           type: "line",
           source: "ruta-linea",
-          paint: { "line-color": HK_DARK_BLUE, "line-width": 3 },
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": HK_DARK_BLUE, "line-width": 2.5, "line-opacity": 0.8 },
+        });
+        if (!mapa.hasImage("flecha-ruta")) mapa.addImage("flecha-ruta", imagenFlecha(), { pixelRatio: 2 });
+        mapa.addLayer({
+          id: "ruta-flechas",
+          type: "symbol",
+          source: "ruta-linea",
+          layout: {
+            "symbol-placement": "line",
+            "symbol-spacing": 80,
+            "icon-image": "flecha-ruta",
+            "icon-allow-overlap": true,
+            "icon-rotation-alignment": "map",
+          },
+        });
+
+        mapa.addSource("ruta-resaltada", { type: "geojson", data: RUTA_VACIA });
+        mapa.addLayer({
+          id: "ruta-resaltada",
+          type: "circle",
+          source: "ruta-resaltada",
+          paint: {
+            "circle-color": HK_RED,
+            "circle-opacity": 0.18,
+            "circle-radius": 18,
+            "circle-stroke-width": 2,
+            "circle-stroke-color": HK_RED,
+          },
         });
 
         mapa.addSource("ruta-puntos", { type: "geojson", data: RUTA_VACIA });
@@ -166,13 +242,18 @@ export function MapView({
           id: "ruta-puntos",
           type: "circle",
           source: "ruta-puntos",
-          paint: { "circle-color": HK_RED, "circle-radius": 7, "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" },
+          paint: { "circle-color": HK_RED, "circle-radius": 9, "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" },
         });
         mapa.addLayer({
           id: "ruta-puntos-orden",
           type: "symbol",
           source: "ruta-puntos",
-          layout: { "text-field": ["get", "orden_visita"], "text-size": 11, "text-font": ["Noto Sans Bold"] },
+          layout: {
+            "text-field": ["get", "orden_visita"],
+            "text-size": 11,
+            "text-font": ["Noto Sans Bold"],
+            "text-allow-overlap": true,
+          },
           paint: { "text-color": "#ffffff" },
         });
 
@@ -314,37 +395,51 @@ export function MapView({
       setErrorRecorrido(false);
 
       const ordenados = [...rutaDia.puntos].sort((a, b) => a.orden_visita - b.orden_visita);
-      const coords = ordenados
-        .map((p) => puntosPorCliente.current.get(p.cliente_id))
-        .filter((c): c is [number, number] => !!c);
-
-      lineaSource.setData({
-        type: "FeatureCollection",
-        features: [{ type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: {} }],
-      });
-      type PuntoRutaFeature = GeoJSON.Feature<GeoJSON.Point, { orden_visita: number }>;
-      puntosSource.setData({
-        type: "FeatureCollection",
-        features: ordenados
-          .map((p): PuntoRutaFeature | null => {
-            const coord = puntosPorCliente.current.get(p.cliente_id);
-            if (!coord) return null;
-            return {
-              type: "Feature",
-              geometry: { type: "Point", coordinates: coord },
-              properties: { orden_visita: p.orden_visita },
-            };
-          })
-          .filter((f): f is PuntoRutaFeature => f !== null),
-      });
+      const paradas = ordenados
+        .map((p): PuntoRutaFeature | null => {
+          const coord = puntosPorCliente.current.get(p.cliente_id);
+          if (!coord) return null;
+          return { type: "Feature", geometry: { type: "Point", coordinates: coord }, properties: { orden_visita: p.orden_visita } };
+        })
+        .filter((f): f is PuntoRutaFeature => f !== null);
+      const coords = paradas.map((f) => f.geometry.coordinates as [number, number]);
 
       if (coords.length) {
-        const bounds = coords.reduce(
-          (b, c) => b.extend(c),
-          new maplibregl.LngLatBounds(coords[0], coords[0]),
-        );
-        mapa.fitBounds(bounds, { padding: 80, maxZoom: 15 });
+        const bounds = coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
+        mapa.fitBounds(bounds, { padding: 80, maxZoom: 15, duration: 600 });
       }
+
+      // El recorrido se traza en orden de visita y cada parada aparece cuando
+      // la línea llega a ella: así se lee la secuencia del día y no una maraña.
+      if (animacionRef.current) cancelAnimationFrame(animacionRef.current);
+      if (sinMovimiento() || coords.length < 2) {
+        lineaSource.setData(linea(coords));
+        puntosSource.setData(coleccion(paradas));
+        return;
+      }
+      const tramos = coords.slice(1).map((c, i) => Math.hypot(c[0] - coords[i][0], c[1] - coords[i][1]));
+      const acumulado = tramos.reduce<number[]>((a, d) => [...a, (a.at(-1) ?? 0) + d], [0]);
+      const total = acumulado.at(-1) || 1;
+      const duracion = Math.min(1800, 600 + 45 * coords.length);
+      const inicio = performance.now();
+      const cuadro = (ahora: number) => {
+        if (cancelado) return;
+        const t = Math.min(1, (ahora - inicio) / duracion);
+        const avance = (1 - Math.pow(1 - t, 2)) * total; // desacelera al final
+        let i = 0;
+        while (i < tramos.length && acumulado[i + 1] <= avance) i++;
+        const parcial = coords.slice(0, i + 1);
+        if (i < tramos.length && tramos[i] > 0) {
+          const f = (avance - acumulado[i]) / tramos[i];
+          const [a, b] = [coords[i], coords[i + 1]];
+          parcial.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+        }
+        lineaSource.setData(linea(parcial));
+        puntosSource.setData(coleccion(paradas.slice(0, i + 1)));
+        if (t < 1) animacionRef.current = requestAnimationFrame(cuadro);
+        else animacionRef.current = null;
+      };
+      animacionRef.current = requestAnimationFrame(cuadro);
     };
 
     const claveCache = `${rutaSeleccionada}|${diaSeleccionado}`;
@@ -367,8 +462,22 @@ export function MapView({
 
     return () => {
       cancelado = true;
+      if (animacionRef.current) cancelAnimationFrame(animacionRef.current);
     };
   }, [rutaSeleccionada, diaSeleccionado, capasListas]);
+
+  // Halo sobre la parada que se está mirando en el panel de ruta.
+  useEffect(() => {
+    const mapa = mapaRef.current;
+    if (!mapa || !capasListas) return;
+    const fuente = mapa.getSource("ruta-resaltada") as maplibregl.GeoJSONSource | undefined;
+    const coord = paradaResaltada !== null ? puntosPorCliente.current.get(paradaResaltada) : undefined;
+    fuente?.setData(
+      coord && diaSeleccionado
+        ? coleccion([{ type: "Feature", geometry: { type: "Point", coordinates: coord }, properties: {} }])
+        : RUTA_VACIA,
+    );
+  }, [paradaResaltada, diaSeleccionado, capasListas]);
 
   // El mapa reacciona a cambios de tamaño del contenedor (ej. al abrir el panel de detalle).
   useEffect(() => {
@@ -408,20 +517,33 @@ export function MapView({
         </div>
       )}
 
-      {/* Leyenda */}
-      <div className="absolute bottom-3 right-3 bg-white/95 backdrop-blur rounded-lg shadow-sm border border-gray-200 p-3 flex flex-col gap-1.5 text-xs text-gray-600">
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full inline-block" style={{ background: HK_DARK_BLUE }} />
-          Agrupación de puntos
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full inline-block" style={{ background: HK_AQUA }} />
-          Punto de venta
-        </div>
-        {rutaSeleccionada && (
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full inline-block" style={{ background: HK_RED }} />
-            Parada de {rutaSeleccionada}
+      {/* Leyenda: abajo a la izquierda (los créditos del mapa van a la derecha) y plegable. */}
+      <div className="absolute bottom-3 left-3 bg-white/95 backdrop-blur rounded-xl shadow-md border border-gray-200 text-xs text-gray-600 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setLeyendaAbierta((v) => !v)}
+          aria-expanded={leyendaAbierta}
+          className="w-full flex items-center justify-between gap-6 px-3 py-2 font-semibold text-gray-700 hover:bg-gray-50"
+        >
+          Leyenda
+          <ChevronDown size={14} className={`transition-transform ${leyendaAbierta ? "" : "-rotate-90"}`} />
+        </button>
+        {leyendaAbierta && (
+          <div className="px-3 pb-2.5 flex flex-col gap-1.5">
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full inline-block" style={{ background: HK_DARK_BLUE }} />
+              Agrupación de puntos
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full inline-block border-2 border-white shadow" style={{ background: HK_AQUA }} />
+              Punto de venta
+            </div>
+            {rutaSeleccionada && (
+              <div className="flex items-center gap-2">
+                <span className="w-3 h-3 rounded-full inline-block border-2 border-white shadow" style={{ background: HK_RED }} />
+                Parada de {rutaSeleccionada}
+              </div>
+            )}
           </div>
         )}
       </div>

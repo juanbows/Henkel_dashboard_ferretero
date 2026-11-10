@@ -1,10 +1,11 @@
+import { BarChart3, Map as IconoMapa } from "lucide-react";
 import { etiquetaRegional } from "../data/regionales";
 
 export type Vista = "cobertura" | "ventas";
 
-const TABS: { id: Vista; etiqueta: string }[] = [
-  { id: "cobertura", etiqueta: "Mapa de cobertura" },
-  { id: "ventas", etiqueta: "Ventas por ruta" },
+const TABS: { id: Vista; etiqueta: string; Icono: typeof IconoMapa }[] = [
+  { id: "cobertura", etiqueta: "Mapa de cobertura", Icono: IconoMapa },
+  { id: "ventas", etiqueta: "Ventas por ruta", Icono: BarChart3 },
 ];
 
 export function Header({
@@ -17,32 +18,46 @@ export function Header({
   regional: string;
 }) {
   return (
-    <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-6 shrink-0 z-20 shadow-sm">
-      <div className="flex items-center gap-6">
+    <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-6 shrink-0 z-20 shadow-[0_1px_3px_rgba(16,24,40,0.06)]">
+      <div className="flex items-center gap-6 h-full">
         <div className="flex items-center gap-3">
           <img src="/henkel-logo.png" alt="Henkel" className="h-6 w-auto" />
-          <span className="text-gray-300">|</span>
-          <span className="font-semibold text-gray-700">Comercial ferretero · {etiquetaRegional(regional)}</span>
+          <span className="h-5 w-px bg-gray-200" aria-hidden="true" />
+          <span className="font-semibold text-text-body">Comercial ferretero</span>
+          <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600">
+            {etiquetaRegional(regional)}
+          </span>
         </div>
-        <nav className="flex gap-1 ml-4">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => onCambiarVista(tab.id)}
-              className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
-                vistaActiva === tab.id ? "bg-gray-100 text-brand-red" : "text-gray-600 hover:bg-gray-50"
-              }`}
-            >
-              {tab.etiqueta}
-            </button>
-          ))}
+        {/* Pestaña activa: texto oscuro y barra roja abajo (identidad de marca),
+            en vez de una pastilla gris que competía con los filtros. */}
+        <nav className="flex h-full ml-2" aria-label="Vistas">
+          {TABS.map(({ id, etiqueta, Icono }) => {
+            const activa = vistaActiva === id;
+            return (
+              <button
+                key={id}
+                onClick={() => onCambiarVista(id)}
+                aria-current={activa ? "page" : undefined}
+                className={`relative flex items-center gap-2 px-4 h-full text-sm font-medium transition-colors ${
+                  activa ? "text-text-body" : "text-gray-500 hover:text-text-body"
+                }`}
+              >
+                <Icono size={16} className={activa ? "text-brand-red" : ""} />
+                {etiqueta}
+                <span
+                  aria-hidden="true"
+                  className={`absolute left-3 right-3 bottom-0 h-[3px] rounded-t-full bg-brand-red transition-transform duration-200 origin-center ${
+                    activa ? "scale-x-100" : "scale-x-0"
+                  }`}
+                />
+              </button>
+            );
+          })}
         </nav>
       </div>
-      <div className="flex items-center gap-4">
-        <div className="flex items-center gap-2 pr-4 border-r border-gray-200">
-          <span className="text-[10px] uppercase tracking-wider text-gray-400">Ejecutado por</span>
-          <img src="/eficacia-logo.png" alt="Eficacia" className="h-4 w-auto opacity-80" />
-        </div>
+      <div className="flex items-center gap-2">
+        <span className="text-xs uppercase tracking-wider text-gray-400">Ejecutado por</span>
+        <img src="/eficacia-logo.png" alt="Eficacia" className="h-4 w-auto" />
       </div>
     </header>
   );

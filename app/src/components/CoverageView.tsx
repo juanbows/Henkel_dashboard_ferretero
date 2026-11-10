@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, Store } from "lucide-react";
+import { CheckCircle2, ChevronDown, MapPinOff, Store } from "lucide-react";
+import { AvisoError } from "./ui";
 import { MapView } from "./MapView";
 import { DetalleRutaPanel } from "./DetalleRutaPanel";
 import { MESES_DISPONIBLES } from "../data/datosEjemplo";
@@ -21,6 +22,8 @@ export function CoverageView({
 }) {
   const [esf, setEsfState] = useState<string>(TODAS_LAS_RUTAS);
   const [diaSeleccionado, setDiaSeleccionado] = useState<string | null>(null);
+  // Parada sobre la que está el cursor en el panel de ruta: se resalta en el mapa.
+  const [paradaResaltada, setParadaResaltada] = useState<number | null>(null);
 
   // Rutas y conteos reales, del backend — no más constantes fijas en el frontend.
   const [rutas, setRutas] = useState<RutaResumen[]>([]);
@@ -89,39 +92,56 @@ export function CoverageView({
   const setEsf = (nuevo: string) => {
     setEsfState(nuevo);
     setDiaSeleccionado(null);
+    setParadaResaltada(null);
   };
 
   const pdvDelFiltro = esf === TODAS_LAS_RUTAS ? (resumen?.totalPuntosVenta ?? 0) : (pdvRutaMes ?? 0);
 
+  const etiquetaMes = MESES_DISPONIBLES.find((m) => m.valor === mes)?.etiqueta ?? mes;
+  const cargandoCifra = !errorApi && (esf === TODAS_LAS_RUTAS ? resumen === null : pdvRutaMes === null);
+  // Mientras llegan las rutas, la regional elegida igual tiene que verse en el
+  // selector (antes caía a "Todas las regionales" aunque el filtro fuera Centro).
+  const opcionesRegional = regionales.length ? regionales : regional ? [regional] : [];
+
   return (
-    <div className="flex-1 flex relative">
+    <div className="flex-1 flex relative min-w-0">
       {/* Panel izquierdo */}
-      <div className="w-80 bg-white/90 backdrop-blur-md border-r border-gray-200 p-6 flex flex-col gap-6 z-10 shadow-lg shrink-0 overflow-y-auto">
-        <div>
-          <h2 className="brand-font text-2xl font-bold mb-1 text-text-body">Cobertura {etiquetaRegional(regional)}</h2>
-          <p className="text-sm text-gray-500">
-            {resumen ? resumen.totalPuntosVenta.toLocaleString("es-CO") : "…"} puntos de venta en rutero · {rutasRegional.length || "…"} rutas
-          </p>
+      <aside className="w-80 bg-white border-r border-gray-200 flex flex-col z-10 shrink-0 overflow-y-auto">
+        <div className="px-6 pt-6 pb-5 border-b border-gray-100">
+          <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">Cobertura</p>
+          <h2 className="brand-font text-xl font-bold text-text-body mt-0.5">{etiquetaRegional(regional)}</h2>
+
+          {/* Cifra clave del filtro. Con ruta elegida es el rutero real de ese
+              mes puntual (mismo criterio que usa el mapa), no el histórico. */}
+          <div className="mt-4 rounded-xl bg-brand-navy text-white p-4 shadow-[0_8px_20px_-12px_rgba(40,50,90,0.8)]">
+            <div className="flex items-center gap-1.5 text-xs text-white/75">
+              <Store size={14} />
+              {esf === TODAS_LAS_RUTAS ? "Puntos de venta en rutero" : `Puntos de venta de ${esf}`}
+            </div>
+            {cargandoCifra ? (
+              <span className="mt-1.5 block h-8 w-28 rounded-md bg-white/15 motion-safe:animate-pulse" aria-label="Cargando" />
+            ) : (
+              <div className="brand-font cifra text-3xl font-bold mt-0.5">{pdvDelFiltro.toLocaleString("es-CO")}</div>
+            )}
+            <div className="mt-3 pt-3 border-t border-white/15 flex gap-5 text-xs text-white/75">
+              <span>
+                <strong className="cifra text-sm text-white">{rutasRegional.length || "…"}</strong> rutas
+              </span>
+              <span className="capitalize">{etiquetaMes}</span>
+            </div>
+          </div>
         </div>
 
-        {errorApi && (
-          <div className="bg-brand-red/5 border border-brand-red/20 rounded-lg p-3 text-xs text-brand-red">
-            No se pudo conectar con el backend ({errorApi}). Corré <code>cd app/api && uvicorn index:app --reload --port 8000</code>.
-          </div>
-        )}
+        <div className="p-6 flex flex-col gap-4">
+          {errorApi && <AvisoError compacto />}
 
-        {/* Filtros */}
-        <div className="flex flex-col gap-3">
           <div className="text-xs font-semibold uppercase tracking-wider text-gray-400">Filtros</div>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-xs text-gray-500">ESF (ruta)</label>
-            <select
-              value={esf}
-              onChange={(e) => setEsf(e.target.value)}
-              className="border border-gray-200 rounded-md p-2 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua"
-            >
-              <option value={TODAS_LAS_RUTAS}>Todas las rutas ({rutasRegional.length})</option>
+          <Campo etiqueta="ESF (ruta)">
+            <select value={esf} onChange={(e) => setEsf(e.target.value)} className={CLASE_SELECT}>
+              <option value={TODAS_LAS_RUTAS}>
+                {rutas.length || errorApi ? `Todas las rutas (${rutasRegional.length})` : "Cargando rutas…"}
+              </option>
               {rutasRegional.map((r) => (
                 <option key={r.codigo_ruta} value={r.codigo_ruta}>
                   {r.codigo_ruta}
@@ -130,81 +150,93 @@ export function CoverageView({
                 </option>
               ))}
             </select>
-          </div>
+          </Campo>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-xs text-gray-500">Regional</label>
-            <select
-              value={regional}
-              onChange={(e) => cambiarRegional(e.target.value)}
-              className="border border-gray-200 rounded-md p-2 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua"
-            >
+          <Campo etiqueta="Regional">
+            <select value={regional} onChange={(e) => cambiarRegional(e.target.value)} className={CLASE_SELECT}>
               <option value={TODAS_LAS_REGIONALES}>{etiquetaRegional(TODAS_LAS_REGIONALES)}</option>
-              {regionales.map((r) => (
+              {opcionesRegional.map((r) => (
                 <option key={r} value={r}>
                   {etiquetaRegional(r)}
                 </option>
               ))}
             </select>
-          </div>
+          </Campo>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-xs text-gray-500">Mes</label>
-            <select
-              value={mes}
-              onChange={(e) => onCambiarMes(e.target.value)}
-              className="border border-gray-200 rounded-md p-2 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua capitalize"
-            >
+          <Campo etiqueta="Mes">
+            <select value={mes} onChange={(e) => onCambiarMes(e.target.value)} className={`${CLASE_SELECT} capitalize`}>
               {MESES_DISPONIBLES.map((m) => (
                 <option key={m.valor} value={m.valor} className="capitalize">
                   {m.etiqueta}
                 </option>
               ))}
             </select>
-          </div>
+          </Campo>
 
-          {/* PDV del ESF filtrado — dato real, vía el backend. Con ruta
-              elegida, es el rutero real de ese mes puntual (mismo criterio
-              que usa el mapa), no el histórico total de la ruta. */}
-          <div className="flex items-center gap-2 bg-brand-aqua/10 border border-brand-aqua/20 rounded-md px-3 py-2 mt-1">
-            <Store className="text-brand-aqua shrink-0" size={16} />
-            <span className="text-sm text-gray-700">
-              <strong className="brand-font">{pdvDelFiltro.toLocaleString("es-CO")}</strong>{" "}
-              {esf === TODAS_LAS_RUTAS ? "puntos de venta en rutero" : `puntos de venta en ${esf} ese mes`}
-            </span>
-          </div>
-        </div>
-
-        {/* Puntos sin geocodificar — dato real */}
-        {resumen && (
-          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 flex items-start gap-3">
-            <AlertCircle className="text-brand-aqua shrink-0 mt-0.5" size={18} />
-            <div>
-              <h4 className="font-semibold text-sm">
-                {resumen.puntosSinGeocodificar === 0
-                  ? "100% de los puntos tienen coordenada"
-                  : `${resumen.puntosSinGeocodificar} PDV pendientes de geocodificar`}
-              </h4>
-              <p className="text-xs text-gray-500 mt-1">
-                {resumen.puntosSinGeocodificar === 0
-                  ? "Todos los puntos activos se muestran en el mapa."
-                  : "Están en el rutero pero sin coordenada confirmada todavía. No se muestran en el mapa."}
-              </p>
+          {/* Puntos sin coordenada: es algo a resolver, así que va en tono de atención. */}
+          {resumen && (
+            <div
+              className={`rounded-xl border p-4 flex items-start gap-3 animar-aparecer ${
+                resumen.puntosSinGeocodificar === 0
+                  ? "bg-positive-bg border-positive/20"
+                  : "bg-warning-bg border-warning/20"
+              }`}
+            >
+              {resumen.puntosSinGeocodificar === 0 ? (
+                <CheckCircle2 className="text-positive shrink-0 mt-0.5" size={18} />
+              ) : (
+                <MapPinOff className="text-warning shrink-0 mt-0.5" size={18} />
+              )}
+              <div>
+                <h4 className={`font-semibold text-sm ${resumen.puntosSinGeocodificar === 0 ? "text-positive" : "text-warning"}`}>
+                  {resumen.puntosSinGeocodificar === 0
+                    ? "Todos los puntos están en el mapa"
+                    : `${resumen.puntosSinGeocodificar} puntos sin ubicar en el mapa`}
+                </h4>
+                <p className="text-xs text-gray-600 mt-1 leading-relaxed">
+                  {resumen.puntosSinGeocodificar === 0
+                    ? "Cada punto del rutero tiene coordenada."
+                    : "Están en el rutero, pero todavía no tienen una coordenada confirmada."}
+                </p>
+              </div>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      </aside>
 
       <MapView
         rutaSeleccionada={esf === TODAS_LAS_RUTAS ? "" : esf}
         regional={regional}
         mes={mes}
         diaSeleccionado={diaSeleccionado}
+        paradaResaltada={paradaResaltada}
       />
 
       {esf !== TODAS_LAS_RUTAS && (
-        <DetalleRutaPanel esf={esf} mes={mes} onCerrar={() => setEsf(TODAS_LAS_RUTAS)} onDiaSeleccionado={setDiaSeleccionado} />
+        <DetalleRutaPanel
+          key={esf}
+          esf={esf}
+          mes={mes}
+          onCerrar={() => setEsf(TODAS_LAS_RUTAS)}
+          onDiaSeleccionado={setDiaSeleccionado}
+          onResaltarParada={setParadaResaltada}
+        />
       )}
     </div>
+  );
+}
+
+const CLASE_SELECT =
+  "w-full appearance-none rounded-lg border border-gray-300 bg-white pl-3 pr-9 py-2.5 text-sm text-text-body shadow-sm outline-none transition-colors hover:border-gray-400 focus:border-brand-aqua focus:ring-2 focus:ring-brand-aqua/20";
+
+function Campo({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-xs font-medium text-gray-600">{etiqueta}</span>
+      <span className="relative block">
+        {children}
+        <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
+      </span>
+    </label>
   );
 }

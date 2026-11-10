@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 // la magnitud, el mes elegido en el acento y el resto en gris de contexto
 // (énfasis, no categórico -- es una sola serie).
 const HK_AQUA = "#005FBE";
-const CONTEXTO = "#B9C3CC";
+const CONTEXTO = "#A9B4BF"; // un paso más oscuro: se ven los meses sin competir con el elegido
 const GRID = "#E4E7E8";
 const INK_MUTED = "#6E767C";
 
@@ -109,6 +109,8 @@ export function GraficoVentaMensualRegional({
                   d={columna(i, p.valor)}
                   fill={seleccionado ? HK_AQUA : CONTEXTO}
                   opacity={parcial ? 0.45 : hover === i || seleccionado ? 1 : 0.85}
+                  className="animar-crecer"
+                  style={{ animationDelay: `${i * 35}ms`, transition: "fill 0.2s, opacity 0.2s" }}
                 />
               )}
               {seleccionado && !sinDatos && (

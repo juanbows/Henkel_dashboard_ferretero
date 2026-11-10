@@ -4,6 +4,7 @@ import { fetchPanoramaVentas, type PanoramaVentas, type RutaResumen } from "../a
 import { MESES_DISPONIBLES } from "../data/datosEjemplo";
 import { TODAS_LAS_REGIONALES, etiquetaRegional, ordenarRegionales } from "../data/regionales";
 import { GraficoVentaMensualRegional } from "./GraficoVentaMensualRegional";
+import { AvisoError, Esqueleto } from "./ui";
 
 const formatoCOP = (n: number) => `$${Math.round(n).toLocaleString("es-CO")}`;
 const formatoCOPCompacto = (n: number) => {
@@ -23,7 +24,7 @@ function Variacion({ pct, pequeña = false }: { pct: number | null; pequeña?: b
   const Icono = sube ? ArrowUpRight : ArrowDownRight;
   return (
     <span
-      className={`inline-flex items-center gap-0.5 font-semibold ${sube ? "text-brand-green" : "text-brand-red"} ${pequeña ? "text-xs" : "text-sm"}`}
+      className={`inline-flex items-center gap-0.5 font-semibold ${sube ? "text-positive" : "text-negative"} ${pequeña ? "text-xs" : "text-sm"}`}
     >
       <Icono size={pequeña ? 12 : 14} />
       {sube ? "+" : ""}
@@ -34,9 +35,9 @@ function Variacion({ pct, pequeña = false }: { pct: number | null; pequeña?: b
 
 function Tile({ etiqueta, valor, pie }: { etiqueta: string; valor: React.ReactNode; pie?: React.ReactNode }) {
   return (
-    <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
-      <div className="text-xs text-gray-500">{etiqueta}</div>
-      <div className="brand-font text-2xl font-semibold text-text-body mt-1">{valor}</div>
+    <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-[0_1px_2px_rgba(16,24,40,0.05)] transition-shadow hover:shadow-md">
+      <div className="text-xs font-medium text-gray-500">{etiqueta}</div>
+      <div className="brand-font cifra text-[28px] leading-tight font-bold text-text-body mt-1">{valor}</div>
       {pie && <div className="text-xs text-gray-500 mt-1.5 flex items-center gap-1.5 flex-wrap">{pie}</div>}
     </div>
   );
@@ -102,7 +103,7 @@ export function ResumenVentas({
           <select
             value={regional}
             onChange={(e) => onCambiarRegional(e.target.value)}
-            className="border border-gray-200 rounded-md px-3 py-2 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua shadow-sm"
+            className="select-hk rounded-lg border border-gray-300 pl-3 pr-9 py-2 text-sm text-text-body bg-white outline-none shadow-sm transition-colors hover:border-gray-400 focus:border-brand-aqua focus:ring-2 focus:ring-brand-aqua/20"
             aria-label="Regional"
           >
             <option value={TODAS_LAS_REGIONALES}>{etiquetaRegional(TODAS_LAS_REGIONALES)}</option>
@@ -115,7 +116,7 @@ export function ResumenVentas({
           <select
             value={mes}
             onChange={(e) => onCambiarMes(e.target.value)}
-            className="border border-gray-200 rounded-md px-3 py-2 text-sm bg-white outline-none focus:ring-1 focus:ring-brand-aqua shadow-sm capitalize"
+            className="select-hk rounded-lg border border-gray-300 pl-3 pr-9 py-2 text-sm text-text-body bg-white outline-none shadow-sm transition-colors hover:border-gray-400 focus:border-brand-aqua focus:ring-2 focus:ring-brand-aqua/20 capitalize"
             aria-label="Mes"
           >
             {MESES_DISPONIBLES.map((m) => (
@@ -127,11 +128,33 @@ export function ResumenVentas({
         </div>
       </header>
 
-      {error && <div className="text-xs text-brand-red">No se pudo cargar el resumen de ventas ({error}).</div>}
-      {!panorama && cargando && <div className="p-10 text-sm text-gray-400 text-center">Cargando ventas…</div>}
+      {error && <AvisoError compacto />}
+      {!panorama && cargando && (
+        <div className="space-y-5" aria-label="Cargando ventas">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
+                <Esqueleto className="h-3 w-24" />
+                <Esqueleto className="h-7 w-32 mt-3" />
+                <Esqueleto className="h-3 w-40 mt-3" />
+              </div>
+            ))}
+          </div>
+          <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
+            <Esqueleto className="h-4 w-56" />
+            <div className="mt-6 flex items-end gap-6 h-44 px-4">
+              {[70, 55, 50, 40, 58, 64, 52, 50, 38, 45, 60, 66].map((alto, i) => (
+                <div key={i} className="flex-1 flex items-end h-full">
+                  <span className="esqueleto w-full" style={{ height: `${alto}%` }} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {panorama && (
-        <div className={`space-y-5 transition-opacity ${cargando ? "opacity-60" : ""}`}>
+        <div className={`space-y-5 transition-opacity animar-aparecer ${cargando ? "opacity-60" : ""}`}>
           {/* KPI row */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <Tile
@@ -177,7 +200,7 @@ export function ResumenVentas({
           <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
             <div className="flex items-baseline justify-between mb-2">
               <h2 className="text-sm font-semibold text-text-body">Venta real por mes · últimos 12 meses</h2>
-              <span className="text-[11px] text-gray-400">Los meses “parcial” aún no tienen el archivo de todos los distribuidores</span>
+              <span className="text-xs text-gray-400">Los meses “parcial” aún no tienen el archivo de todos los distribuidores</span>
             </div>
             <GraficoVentaMensualRegional
               serie={panorama.serieMensual}
@@ -192,11 +215,11 @@ export function ResumenVentas({
           <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
             <div className="px-5 pt-4 pb-2 flex items-baseline justify-between">
               <h2 className="text-sm font-semibold text-text-body">Por ruta</h2>
-              <span className="text-[11px] text-gray-400">Clic en una ruta para ver sus tiendas abajo</span>
+              <span className="text-xs text-gray-400">Clic en una ruta para ver sus tiendas abajo</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="text-[11px] uppercase tracking-wider text-gray-400 border-b border-gray-100">
+                <thead className="text-xs uppercase tracking-wider text-gray-400 border-b border-gray-100">
                   <tr>
                     <th className="px-5 py-2 font-medium">Ruta</th>
                     {!regional && <th className="px-3 py-2 font-medium">Regional</th>}
@@ -237,7 +260,7 @@ export function ResumenVentas({
                               </span>
                             </div>
                           ) : (
-                            <span className="text-xs text-gray-400 italic inline-flex items-center gap-1">
+                            <span className="text-xs text-gray-500 inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1">
                               <Info size={12} /> Sin datos aún · venta cargada hasta {r.ultimaVenta ? formatoFechaCorta(r.ultimaVenta) : "—"}
                             </span>
                           )}
@@ -261,7 +284,7 @@ export function ResumenVentas({
               </table>
             </div>
             {rutasSinVentaNunca.length > 0 && (
-              <div className="px-5 py-3 text-[11px] text-gray-400 border-t border-gray-100">
+              <div className="px-5 py-3 text-xs text-gray-400 border-t border-gray-100">
                 Sin consolidado de venta todavía: {rutasSinVentaNunca.map((r) => r.codigo_ruta).join(", ")} (tienen rutero, pero ningún
                 distribuidor de su zona ha enviado sell-out).
               </div>

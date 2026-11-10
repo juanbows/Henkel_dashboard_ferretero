@@ -80,7 +80,9 @@ app = FastAPI(title="Dashboard rutas ferretero — API")
 # cualquiera con la URL publica tiene acceso de lectura via service_role.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    # 5174: copia del diseño anterior (etiqueta visual-original) para comparar
+    # lado a lado en local. En Vercel la página y la API van en el mismo origen.
+    allow_origins=["http://localhost:5173", "http://localhost:5174"],
     allow_methods=["GET"],
     allow_headers=["*"],
 )

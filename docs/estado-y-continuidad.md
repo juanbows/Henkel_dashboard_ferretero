@@ -109,6 +109,15 @@ reglas que aplicaban están escritas en las cabeceras de los SQL.
    500 ("No se pudo conectar con el backend" en la página). La restauración de
    ESF-D-001 y 002 no necesita deploy: el sitio lee la misma base y `c46b38b` es
    anterior al borrado, así que todavía trae Pacífico en los selectores.
+
+   **Rediseño visual (2026-11-10).** Está en la rama `rediseno-ui`, aprobado por el
+   usuario. Para publicarlo hay que pasarlo a `main` y desplegar. Incluye:
+   - Las vistas no se recargan al cambiar de pestaña.
+   - Contraste AA, fuente Inter y colores de estado separados del rojo de marca.
+   - El recorrido del día se anima, y la parada bajo el cursor se resalta en el mapa.
+   - Esqueletos de carga y errores con botón "Reintentar".
+
+   La etiqueta local `visual-original` marca el diseño anterior, por si hay que volver.
 3. **Coordenadas por revisar.** El 2026-11-04 se geocodificaron con Google 68 tiendas
    de rutero sin coordenada (`20261104_geocodificacion_pendientes_regionales.sql`) y se
    validaron contra el rutero (`supabase/etl/rectificar_por_rutero.py`). Criterio: un
