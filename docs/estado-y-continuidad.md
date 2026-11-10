@@ -1,12 +1,12 @@
 # Estado del proyecto y cómo seguir desde otra máquina
 
-Última actualización: 2026-11-04. Lo que sigue describe la base de Supabase
+Última actualización: 2026-11-10. Lo que sigue describe la base de Supabase
 (`mbfzqhgvsmlgdavhsjvt`, "Dashboard Ferretero") y el código en `main` a esa fecha.
 
 ## 1. Qué hay en la base hoy
 
-4 regionales con rutas (Centro, Antioquia, Costa y Oriente), 12 rutas, 32.162 visitas
-de rutero, 6.087 tiendas (4.344 con coordenada) y 54.326 filas de venta.
+5 regionales con rutas (Centro, Antioquia, Costa, Pacífico y Oriente), 14 rutas, 37.398
+visitas de rutero, 6.686 tiendas (4.941 con coordenada) y 54.326 filas de venta.
 
 | Ruta | Regional | Rutero 2026 | Ventas cargadas | Distribuidor |
 |---|---|---|---|---|
@@ -18,6 +18,8 @@ de rutero, 6.087 tiendas (4.344 con coordenada) y 54.326 filas de venta.
 | ESF-D-014 | Costa | ene–sep | ene-25 a ago-26 | JS Tools |
 | ESF-D-016 | Costa | ene–sep | ene-25 a jul-26 | Unifel |
 | ESF-D-017 | Costa | ene–sep | ene-25 a ago-26 | Logística Ferretera |
+| ESF-D-001 | Pacífico | feb–may, jul–sep | — | — |
+| ESF-D-002 | Pacífico | feb–may, jul–sep | — | — |
 | ESF-D-015 | Oriente | ene–ago | ene-25 a jul-26 | Corbeta Santander |
 
 El detalle de cada carga, con cifras, fuentes y exclusiones, está en la cabecera de
@@ -27,6 +29,7 @@ cada archivo de `supabase/etl/cargas_incrementales/`. Las de este ciclo son:
 - `20261027_ventas_consolidados_todas_regionales.sql`
 - `20261028_ruteros_ene_ago_2026_historia.sql`
 - `20261029_elimina_rutas_papeleras.sql` (ejecutado el 2026-11-04)
+- `20261110_restaura_rutas_001_002.sql` (ejecutado el 2026-11-10)
 
 Migración aplicada: `supabase/migrations/20261027120000_agrega_regional_y_distribuidor_a_rutas.sql`.
 
@@ -46,6 +49,9 @@ reglas que aplicaban están escritas en las cabeceras de los SQL.
   - En la historia solo cuentan las filas cuyo mes coincide con la carpeta del archivo.
 - **Códigos ESF reales:** ESF-D-014 Aura López, 016 Erika Chávez, 017 Efraín Ruiz,
   015 Edgar Chacón. ANT-ORIENTE es un código provisional.
+- **Canal:** ESF-D-012 y 099 son del canal papelero y están fuera de la base. ESF-D-001
+  y 002 (Pacífico, Cali) sí son ferreteras: se borraron por error el 2026-11-04 y se
+  restauraron el 2026-11-10.
 - **Ventas de distribuidores sin columna ESF.** El archivo completo va a la ruta de su
   mercaimpulsador, y las tiendas que no se encuentran se crean como clientes
   `SOLO_VENTAS`:
@@ -100,7 +106,9 @@ reglas que aplicaban están escritas en las cabeceras de los SQL.
    `python3 scripts/vercel_deploy.py`. Eso queda a decisión del usuario. Entre esos
    cambios está la corrección del 2026-11-04 en `app/api/index.py`: la conexión a
    Supabase pasa a HTTP/1.1, porque con HTTP/2 las peticiones simultáneas fallaban con
-   500 ("No se pudo conectar con el backend" en la página).
+   500 ("No se pudo conectar con el backend" en la página). La restauración de
+   ESF-D-001 y 002 no necesita deploy: el sitio lee la misma base y `c46b38b` es
+   anterior al borrado, así que todavía trae Pacífico en los selectores.
 3. **Coordenadas por revisar.** El 2026-11-04 se geocodificaron con Google 68 tiendas
    de rutero sin coordenada (`20261104_geocodificacion_pendientes_regionales.sql`) y se
    validaron contra el rutero (`supabase/etl/rectificar_por_rutero.py`). Criterio: un
@@ -120,6 +128,12 @@ reglas que aplicaban están escritas en las cabeceras de los SQL.
      Barranquilla, a 222 km.
      En la mayoría, Google confirma que la dirección registrada queda ahí, así que el
      problema es la dirección del maestro o el orden del rutero, no la geocodificación.
+   - **Pacífico** no entró en ese trabajo porque sus rutas estaban borradas. Se validó
+     aparte el 2026-11-10, con el mismo criterio: 596 de 600 tiendas encajan en su
+     rutero, ninguna está separada y la mediana a la vecina de visita es de 50 m. Las 2
+     sin coordenada (6767 "CORBESHOW" y 6768 "TOMA DE PDV") son actividades anotadas
+     en el rutero como tiendas, sin dirección ni ID SGI. Siguen en la base; queda por
+     decidir si se quitan.
 
    La lista para revisar a mano está en `PDV_Revisar_Coordenadas_20261104.xlsx`, en la
    raíz. Tiene nombres y direcciones, está ignorada por git y solo existe en la máquina
@@ -127,15 +141,23 @@ reglas que aplicaban están escritas en las cabeceras de los SQL.
    habilitado en la llave (REQUEST_DENIED); con él se podría confirmar cada tienda por
    su nombre de negocio.
 4. **Otros:**
-   - Faltan ruteros de octubre en Costa y Oriente, y de septiembre en Oriente.
+   - Faltan ruteros de octubre en Costa, Pacífico y Oriente, y de septiembre en Oriente.
+   - **Pacífico no tiene venta.** Ningún consolidado de `Ventas/` es de un distribuidor
+     de Cali. En Ventas por ruta, sus dos rutas salen sin datos de venta.
+   - La tienda 3682 (Cali, ESF-D-002) tiene 8 filas de venta de 2025 atribuidas a
+     ESF-D-015, de Corbeta Santander. Puede ser un cruce por NIT equivocado o una
+     tienda con sedes en dos ciudades. La venta está congelada y no se tocó.
    - JS Tools cae 72,7 % en agosto, tal como viene en el archivo.
    - El listado de todas las tiendas tarda unos 6 s.
 
-Hecho el 2026-11-04: se eliminaron de la base las rutas papeleras ESF-D-012, 099,
-001 y 002, con sus visitas y sus tiendas exclusivas sin venta. Ver la cabecera de
-`20261029_elimina_rutas_papeleras.sql`. La regional PACIFICO sigue en la tabla
-`regionales` porque un cliente con venta apunta a su zona, pero no tiene rutas y no se
-muestra.
+Hecho el 2026-11-04: se eliminaron de la base las rutas papeleras ESF-D-012 y 099,
+con sus visitas y sus tiendas exclusivas sin venta. Ver la cabecera de
+`20261029_elimina_rutas_papeleras.sql`. Ese día también se borraron 001 y 002, que
+resultaron ser ferreteras. El 2026-11-10 se restauraron desde el respaldo, con los
+mismos IDs y valores (`20261110_restaura_rutas_001_002.sql`, generado con
+`supabase/etl/restaurar_rutas_eliminadas.py`). El respaldo
+(`.claude/respaldos/rutas_papeleras_20261104.json`) solo existe en la máquina original
+y todavía tiene las filas de 012 y 099, por si hicieran falta.
 
 ## 4. Preparar otra máquina
 

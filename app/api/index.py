@@ -115,9 +115,10 @@ def health():
 # por codigo de ruta siguen respondiendo si se los llama directo.
 #
 # Hoy esta vacio. Aca estaba ESF-D-012 (papelera, oculta desde 2026-09-02),
-# pero el 2026-11-04 se eliminaron de la base las rutas papeleras ESF-D-012,
-# 099, 001 y 002 -- ver
-# supabase/etl/cargas_incrementales/20261029_elimina_rutas_papeleras.sql.
+# pero el 2026-11-04 se eliminaron de la base las rutas papeleras ESF-D-012 y
+# 099 -- ver supabase/etl/cargas_incrementales/20261029_elimina_rutas_papeleras.sql.
+# Ese dia tambien se borraron 001 y 002 (Pacifico), que resultaron ser
+# ferreteras y se restauraron el 2026-11-10 (20261110_restaura_rutas_001_002.sql).
 RUTAS_OCULTAS: set[str] = set()
 
 

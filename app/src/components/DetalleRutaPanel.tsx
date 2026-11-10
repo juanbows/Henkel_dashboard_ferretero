@@ -133,7 +133,7 @@ export function DetalleRutaPanel({
 
   // Hay rutero pero cero venta: el $0 no significa "nadie compró", significa
   // que el sell-out no cubre esto. Se distingue si le falta a toda la ruta
-  // (canal que el archivo no incluye, ej. mayoristas) o solo a este mes
+  // (no llegó el consolidado de su distribuidor, ej. Pacífico) o solo a este mes
   // (el sell-out todavía no llega hasta ahí). Sin esto, agosto 2026 y la
   // ruta de distribuidores se leían como una caída a cero (auditoría
   // 2026-09-02).
@@ -187,8 +187,8 @@ export function DetalleRutaPanel({
             {rutaSinVentaNunca ? (
               <>
                 <span className="font-semibold">Esta ruta no tiene cobertura de sell-out.</span> Hay {totalProgramados}{" "}
-                visitas reales cargadas, pero ninguna venta en todo el histórico — el archivo de sell-out no incluye
-                este canal. El $0 no significa que no vendan.
+                visitas reales cargadas, pero ninguna venta en todo el histórico: no hay sell-out cargado de su
+                distribuidor. El $0 no significa que no vendan.
               </>
             ) : (
               <>

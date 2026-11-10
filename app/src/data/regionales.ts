@@ -1,12 +1,13 @@
 // Regionales reales (tabla `regionales`; cada ruta trae la suya en
 // /api/rutas). Orden fijo para los selectores: CENTRO primero porque es donde
 // arrancó el dashboard y la única con historia completa de rutero.
-export const ORDEN_REGIONALES = ["CENTRO", "ANTIOQUIA", "COSTA", "ORIENTE"] as const;
+export const ORDEN_REGIONALES = ["CENTRO", "ANTIOQUIA", "COSTA", "PACIFICO", "ORIENTE"] as const;
 
 const ETIQUETAS: Record<string, string> = {
   CENTRO: "Centro (Bogotá)",
   ANTIOQUIA: "Antioquia",
   COSTA: "Costa",
+  PACIFICO: "Pacífico (Cali)",
   ORIENTE: "Oriente (Santander)",
 };
 
@@ -22,6 +23,7 @@ export const etiquetaRegional = (regional: string | null | undefined) =>
 const REFERENCIA_MAPA: Record<string, string> = {
   CENTRO: "Bogotá",
   ANTIOQUIA: "Antioquia",
+  PACIFICO: "Cali",
   ORIENTE: "Santander",
 };
 export const referenciaMapaRegional = (regional: string | null | undefined) =>

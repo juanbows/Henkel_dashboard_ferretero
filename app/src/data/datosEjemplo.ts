@@ -2,7 +2,8 @@
 
 // Meses reales con rutero cargado (rutas_puntos.fecha_ejecucion: ene-oct 2026
 // en Centro; con huecos reales en el resto: Antioquia sin abr, Costa hasta
-// sep, Oriente hasta ago, ANT-ORIENTE solo oct). ventas.fecha_pedido
+// sep, Pacífico sin ene ni jun y hasta sep, Oriente hasta ago, ANT-ORIENTE
+// solo oct). ventas.fecha_pedido
 // tiene historia más larga (desde ene-2025), pero el filtro se acota a este
 // rango para que Ventas por ruta y el detalle día a día de cada ruta (que sí
 // depende de rutas_puntos) muestren siempre algo real juntos, no una mitad

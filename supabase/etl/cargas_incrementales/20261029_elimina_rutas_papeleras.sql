@@ -8,6 +8,10 @@
 -- Motivo: el usuario confirmó que esas cuatro rutas son del canal papelero, no del
 -- ferretero, así que no van en este dashboard.
 --
+-- CORRECCIÓN 2026-11-10: ESF-D-001 y 002 (Pacífico) sí son del canal ferretero. Se
+-- restauraron desde el respaldo con 20261110_restaura_rutas_001_002.sql. Solo 012 y
+-- 099 siguen borradas. No volver a correr este archivo tal cual.
+--
 -- Qué se borra (cifras medidas antes de ejecutar):
 --   rutas ............ 4  (ESF-D-012 y 099 de CENTRO; ESF-D-001 y 002 de PACIFICO)
 --   rutas_puntos ..... 9.731 visitas de rutero

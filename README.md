@@ -1,7 +1,7 @@
 # Henkel — Dashboard de rutas comerciales (canal ferretero)
 
 Dashboard de cobertura, ventas y rutero día a día para la fuerza comercial de Henkel en
-el canal ferretero, en las regionales Centro, Antioquia, Costa y Oriente (brands
+el canal ferretero, en las regionales Centro, Antioquia, Costa, Pacífico y Oriente (brands
 Loctite/Pattex/Sista/Tangit). Ejecutado por Eficacia.
 
 **Para retomar el trabajo** (estado de la base, pendientes y reglas acordadas), leer
