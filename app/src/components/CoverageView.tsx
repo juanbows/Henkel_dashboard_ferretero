@@ -123,7 +123,9 @@ export function CoverageView({
             ) : (
               <div className="brand-font cifra text-3xl font-bold mt-0.5">{pdvDelFiltro.toLocaleString("es-CO")}</div>
             )}
-            <div className="mt-3 pt-3 border-t border-white/15 flex gap-5 text-xs text-white/75">
+            {/* items-baseline: el número va en letra más grande; sin esto el mes
+                quedaba más arriba que "rutas". */}
+            <div className="mt-3 pt-3 border-t border-white/15 flex items-baseline gap-5 text-xs text-white/75">
               <span>
                 <strong className="cifra text-sm text-white">{rutasRegional.length || "…"}</strong> rutas
               </span>
