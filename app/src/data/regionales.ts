@@ -3,12 +3,14 @@
 // arrancó el dashboard y la única con historia completa de rutero.
 export const ORDEN_REGIONALES = ["CENTRO", "ANTIOQUIA", "COSTA", "PACIFICO", "ORIENTE"] as const;
 
+// Solo el nombre de la regional, sin la ciudad entre paréntesis (pedido del
+// usuario, 2026-11-11).
 const ETIQUETAS: Record<string, string> = {
-  CENTRO: "Centro (Bogotá)",
+  CENTRO: "Centro",
   ANTIOQUIA: "Antioquia",
   COSTA: "Costa",
-  PACIFICO: "Pacífico (Cali)",
-  ORIENTE: "Oriente (Santander)",
+  PACIFICO: "Pacífico",
+  ORIENTE: "Oriente",
 };
 
 // "" = todas las regionales (sin filtro).
