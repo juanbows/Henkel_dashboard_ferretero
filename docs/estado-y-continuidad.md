@@ -1,12 +1,13 @@
 # Estado del proyecto y cómo seguir desde otra máquina
 
-Última actualización: 2026-11-10. Lo que sigue describe la base de Supabase
+Última actualización: 2026-11-11. Lo que sigue describe la base de Supabase
 (`mbfzqhgvsmlgdavhsjvt`, "Dashboard Ferretero") y el código en `main` a esa fecha.
 
 ## 1. Qué hay en la base hoy
 
 5 regionales con rutas (Centro, Antioquia, Costa, Pacífico y Oriente), 14 rutas, 37.398
-visitas de rutero, 6.686 tiendas (4.941 con coordenada) y 54.326 filas de venta.
+visitas de rutero, 6.686 tiendas (4.975 con coordenada) y 57.555 filas de venta: 54.326 de
+sell-out y 3.229 de pedidos gestionados que llenan los ruta-meses sin sell-out.
 
 | Ruta | Regional | Rutero 2026 | Ventas cargadas | Distribuidor |
 |---|---|---|---|---|
@@ -64,8 +65,24 @@ reglas que aplicaban están escritas en las cabeceras de los SQL.
   | Tiendas S.A. | 005 |
   | Corbeta Santander | 015 |
 
-- **Pedidos gestionados:** no se cargan como venta. Solo sirven de fuente de códigos ESF
-  y como puente entre NIT e ID SGI.
+- **Pedidos gestionados (cambió el 2026-11-11):** cuentan como venta solo donde una ruta
+  no tiene sell-out en el mes, sin exigir que el pedido esté entregado. Entran con
+  `fuente = 'PEDIDO'` y las vistas de venta cuentan SELL_OUT + PEDIDO. Donde ya hay
+  sell-out no se agregan: repetirían buena parte de la misma venta.
+  - Carga: `20261111_pedidos_en_huecos_de_venta.sql`, generada con
+    `supabase/etl/pedidos_en_huecos_de_venta.py`. Son 3.229 filas, $1.324 M, en 48
+    ruta-meses:
+    - Pacífico completo, de ene-2025 a sep-2026.
+    - ESF-D-007 en ene y feb de 2026.
+    - Agosto y septiembre de 2026 en 005, 014, 015, 016 y 017.
+  - Migración: `20261111120000_cuenta_pedidos_en_huecos_como_venta.sql`.
+  - El SQL vuelve a revisar en la base que la ruta-mes no tenga venta: correrlo de nuevo
+    no duplica.
+  - Si después llega el sell-out de un mes que hoy está lleno con pedidos, hay que
+    borrar esas filas PEDIDO antes de cargarlo.
+  - Unas 780 líneas de Pacífico no se enlazan a ninguna tienda del rutero: cuentan para
+    la ruta, no para una tienda.
+  - El consolidado también sirve de fuente de códigos ESF y de puente entre NIT e ID SGI.
 - **Fuera de la carga:**
   - Los especialistas de aplicaciones.
   - El supervisor de Costa.

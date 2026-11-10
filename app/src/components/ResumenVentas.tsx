@@ -95,7 +95,7 @@ export function ResumenVentas({
         <div>
           <h1 className="brand-font text-2xl font-bold text-text-body">Ventas · {etiquetaRegional(regional)}</h1>
           <p className="text-sm text-gray-500 mt-1">
-            Venta real (sell-out de los distribuidores) por ruta, en <span className="capitalize">{etiquetaMes(mes)}</span>.
+            Venta real por ruta (sell-out de los distribuidores; donde no llegó, los pedidos gestionados), en <span className="capitalize">{etiquetaMes(mes)}</span>.
           </p>
         </div>
         {/* Filtros: una fila, arriba de todo lo que filtran */}
