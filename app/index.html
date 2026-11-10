@@ -8,8 +8,173 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/favicon-180.png" />
     <title>Henkel — Dashboard de rutas comerciales</title>
+    <!--
+      Pantalla de carga. Va aca, con su CSS en linea, para que se vea apenas
+      llega el HTML, antes de que baje el JavaScript y antes de que la API
+      entregue los puntos del mapa. src/pantallaCarga.ts cambia el texto del
+      paso y la retira cuando el mapa ya tiene sus primeros puntos.
+    -->
+    <style>
+      #pantalla-carga {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 28px;
+        background: radial-gradient(circle at 50% 42%, #ffffff 0%, #f9f9f9 55%, #f1eeed 100%);
+        color: #3b3b3b;
+        font-family: "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        transition: opacity 0.45s ease, visibility 0s linear 0.45s;
+      }
+      #pantalla-carga.pc-oculta {
+        opacity: 0;
+        visibility: hidden;
+      }
+      .pc-centro {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        padding: 0 16px;
+      }
+      .pc-logo {
+        height: 34px;
+        width: auto;
+        margin-bottom: 26px;
+      }
+      .pc-ruta {
+        width: min(300px, 80vw);
+        height: auto;
+        overflow: visible;
+      }
+      .pc-titulo {
+        margin: 22px 0 6px;
+        font-size: 17px;
+        font-weight: 600;
+        color: #28325a;
+      }
+      .pc-paso {
+        margin: 0;
+        min-height: 20px;
+        font-size: 13px;
+        color: #6e767c;
+      }
+      .pc-aviso {
+        margin: 6px 0 0;
+        font-size: 12px;
+        color: #9aa1a6;
+      }
+      .pc-barra {
+        position: relative;
+        width: min(220px, 60vw);
+        height: 3px;
+        margin-top: 18px;
+        border-radius: 3px;
+        background: #ded7d6;
+        overflow: hidden;
+      }
+      .pc-barra span {
+        position: absolute;
+        top: 0;
+        left: -40%;
+        width: 40%;
+        height: 100%;
+        border-radius: 3px;
+        background: #e1000f;
+        animation: pc-barra 1.4s ease-in-out infinite;
+      }
+      @keyframes pc-barra {
+        0% { left: -40%; }
+        100% { left: 100%; }
+      }
+      .pc-pie {
+        position: absolute;
+        bottom: 22px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 10px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #9aa1a6;
+      }
+      .pc-pie img {
+        height: 15px;
+        width: auto;
+        opacity: 0.8;
+      }
+      /* Sin animacion para quien la desactiva en su sistema: queda la ruta
+         completa, quieta, y la barra llena. */
+      @media (prefers-reduced-motion: reduce) {
+        .pc-movil { display: none; }
+        .pc-parada { fill: #e1000f; }
+        .pc-barra span { animation: none; left: 0; width: 100%; opacity: 0.5; }
+      }
+    </style>
   </head>
   <body>
+    <div id="pantalla-carga" role="status" aria-live="polite" aria-label="Cargando el dashboard">
+      <div class="pc-centro">
+        <img class="pc-logo" src="/henkel-logo.png" alt="Henkel" />
+
+        <!--
+          Una ruta del dia: el punto rojo recorre las paradas en orden y cada
+          una se enciende cuando la alcanza. Es un trazado recto entre paradas
+          para que los tiempos de llegada sean exactos: las fracciones
+          0.26 / 0.50 / 0.76 son la distancia acumulada hasta cada parada y van
+          multiplicadas por 0.8, la parte del ciclo en que el punto se mueve.
+        -->
+        <svg class="pc-ruta" viewBox="0 0 240 84" aria-hidden="true">
+          <path id="pc-camino" d="M20 62 L70 30 L120 54 L170 24 L220 46" fill="none"
+                stroke="#ded7d6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"
+                stroke-dasharray="1 7" />
+          <path class="pc-movil" d="M20 62 L70 30 L120 54 L170 24 L220 46" fill="none"
+                stroke="#e1000f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"
+                stroke-dasharray="228" stroke-dashoffset="228">
+            <animate attributeName="stroke-dashoffset" values="228;0;0" keyTimes="0;0.8;1" dur="3s" repeatCount="indefinite" />
+            <animate attributeName="opacity" values="1;1;0" keyTimes="0;0.85;1" dur="3s" repeatCount="indefinite" />
+          </path>
+
+          <g stroke="#28325a" stroke-width="2.5">
+            <circle class="pc-parada" cx="20" cy="62" r="6" fill="#ffffff">
+              <animate attributeName="fill" values="#e1000f;#ffffff" keyTimes="0;0.93" dur="3s" calcMode="discrete" repeatCount="indefinite" />
+            </circle>
+            <circle class="pc-parada" cx="70" cy="30" r="6" fill="#ffffff">
+              <animate attributeName="fill" values="#ffffff;#e1000f;#ffffff" keyTimes="0;0.208;0.93" dur="3s" calcMode="discrete" repeatCount="indefinite" />
+            </circle>
+            <circle class="pc-parada" cx="120" cy="54" r="6" fill="#ffffff">
+              <animate attributeName="fill" values="#ffffff;#e1000f;#ffffff" keyTimes="0;0.403;0.93" dur="3s" calcMode="discrete" repeatCount="indefinite" />
+            </circle>
+            <circle class="pc-parada" cx="170" cy="24" r="6" fill="#ffffff">
+              <animate attributeName="fill" values="#ffffff;#e1000f;#ffffff" keyTimes="0;0.608;0.93" dur="3s" calcMode="discrete" repeatCount="indefinite" />
+            </circle>
+            <circle class="pc-parada" cx="220" cy="46" r="6" fill="#ffffff">
+              <animate attributeName="fill" values="#ffffff;#e1000f;#ffffff" keyTimes="0;0.8;0.93" dur="3s" calcMode="discrete" repeatCount="indefinite" />
+            </circle>
+          </g>
+
+          <circle class="pc-movil" r="5" fill="#e1000f" stroke="#ffffff" stroke-width="2">
+            <animateMotion dur="3s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;0.8;1" calcMode="linear">
+              <mpath href="#pc-camino" />
+            </animateMotion>
+            <animate attributeName="opacity" values="1;1;0" keyTimes="0;0.85;1" dur="3s" repeatCount="indefinite" />
+          </circle>
+        </svg>
+
+        <p class="pc-titulo">Cargando rutas y puntos de venta</p>
+        <p class="pc-paso" id="pantalla-carga-paso">Conectando con la base de datos…</p>
+        <p class="pc-aviso" id="pantalla-carga-aviso" hidden>La primera carga del día puede tardar unos segundos más.</p>
+        <div class="pc-barra"><span></span></div>
+      </div>
+
+      <div class="pc-pie">
+        Ejecutado por <img src="/eficacia-logo.png" alt="Eficacia" />
+      </div>
+    </div>
+
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

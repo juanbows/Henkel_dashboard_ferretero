@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { fetchPuntosVenta, fetchRecorrido, type Recorrido } from "../api";
+import { ocultarPantallaCarga, pasoDeCarga } from "../pantallaCarga";
 
 // Henkel Brand Hub — henkel-brand-hub.com/brand-design/colors.html
 const HK_AQUA = "#005FBE";
@@ -55,6 +56,9 @@ export function MapView({
   const [capasListas, setCapasListas] = useState(false);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [errorRecorrido, setErrorRecorrido] = useState(false);
+  // Pidiendo los puntos de otra ruta, regional o mes: con más de 1 MB en el
+  // listado completo, el mapa quedaba quieto unos segundos sin dar señal.
+  const [cargandoPuntos, setCargandoPuntos] = useState(false);
 
   // Inicializa el mapa una sola vez.
   useEffect(() => {
@@ -69,7 +73,10 @@ export function MapView({
     mapaRef.current = mapa;
     mapa.addControl(new maplibregl.NavigationControl(), "top-right");
 
-    mapa.on("load", () => setMapaListo(true));
+    mapa.on("load", () => {
+      pasoDeCarga("Cargando los puntos de venta…");
+      setMapaListo(true);
+    });
 
     return () => {
       mapa.remove();
@@ -88,6 +95,7 @@ export function MapView({
     fetchPuntosVenta()
       .then((puntosGeojson) => {
         if (cancelado) return;
+        pasoDeCarga("Ubicando los puntos en el mapa…");
         puntosGeojsonRef.current = puntosGeojson;
 
         for (const f of puntosGeojson.features) {
@@ -204,7 +212,10 @@ export function MapView({
 
         setCapasListas(true);
       })
-      .catch((err) => setErrorCarga(err.message));
+      .catch((err) => {
+        setErrorCarga(err.message);
+        ocultarPantallaCarga();
+      });
 
     return () => {
       cancelado = true;
@@ -228,38 +239,39 @@ export function MapView({
 
     if (diaSeleccionado) {
       puntosVentaSource.setData(RUTA_VACIA);
+      setCargandoPuntos(false);
+      ocultarPantallaCarga();
       return;
     }
 
     let cancelado = false;
 
-    if (!rutaSeleccionada) {
-      // Sin regional: el set completo que ya se cargo. Con regional: solo
-      // los puntos cuya ruta es de esa regional (filtro del backend).
-      const pedido = regional ? fetchPuntosVenta(undefined, undefined, regional) : Promise.resolve(geojson);
-      pedido
-        .then((g) => {
-          if (cancelado) return;
-          puntosVentaSource.setData(g);
-          encuadrar(mapa, g);
-        })
-        .catch(() => {
-          if (!cancelado) puntosVentaSource.setData(RUTA_VACIA);
-        });
-      return () => {
-        cancelado = true;
-      };
-    }
+    // Sin ruta ni regional: el set completo que ya se cargo. Con regional:
+    // solo los puntos cuya ruta es de esa regional (filtro del backend). Con
+    // ruta: los de esa ruta en el mes (v_puntos_venta_ruta_mes).
+    const pedido = rutaSeleccionada
+      ? fetchPuntosVenta(rutaSeleccionada, mes)
+      : regional
+        ? fetchPuntosVenta(undefined, undefined, regional)
+        : Promise.resolve(geojson);
+    setCargandoPuntos(!!(rutaSeleccionada || regional));
 
-    fetchPuntosVenta(rutaSeleccionada, mes)
-      .then((geojsonRutaMes) => {
+    pedido
+      .then((g) => {
         if (cancelado) return;
-        puntosVentaSource.setData(geojsonRutaMes);
-        encuadrar(mapa, geojsonRutaMes);
+        puntosVentaSource.setData(g);
+        encuadrar(mapa, g);
       })
       .catch(() => {
         // sin datos reales para esa ruta+mes -- no se inventa, se vacia.
         if (!cancelado) puntosVentaSource.setData(RUTA_VACIA);
+      })
+      .finally(() => {
+        if (cancelado) return;
+        setCargandoPuntos(false);
+        // Primera vez que el mapa muestra lo que corresponde al filtro: se
+        // retira la pantalla de carga inicial (las siguientes no hacen nada).
+        ocultarPantallaCarga();
       });
     return () => {
       cancelado = true;
@@ -377,6 +389,16 @@ export function MapView({
             <p className="font-semibold text-gray-700 mb-1">No se pudieron cargar los puntos</p>
             <p className="text-sm text-gray-500">{errorCarga}</p>
           </div>
+        </div>
+      )}
+
+      {cargandoPuntos && !errorCarga && (
+        <div
+          role="status"
+          className="absolute top-3 left-1/2 -translate-x-1/2 bg-white/95 backdrop-blur shadow-md border border-gray-200 rounded-full pl-3 pr-4 py-1.5 text-xs text-gray-600 flex items-center gap-2"
+        >
+          <span className="w-3.5 h-3.5 rounded-full border-2 border-gray-200 border-t-brand-red animate-spin" aria-hidden="true" />
+          Cargando puntos de venta…
         </div>
       )}
 
