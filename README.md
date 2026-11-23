@@ -7,6 +7,9 @@ Loctite/Pattex/Sista/Tangit). Ejecutado por Eficacia.
 **Para retomar el trabajo** (estado de la base, pendientes y reglas acordadas), leer
 `docs/estado-y-continuidad.md`.
 
+**Para mostrar la página en una presentación**, el caso de ejemplo (ruta, día, cifras y
+cómo se eligió) está en `docs/caso-ejemplo-presentacion.md`.
+
 **En vivo**: https://app-inky-three-44.vercel.app/
 
 ## Estructura del repo
