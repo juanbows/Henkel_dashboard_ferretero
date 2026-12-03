@@ -95,6 +95,9 @@ export type PanoramaVentas = {
   tendenciaPct: number | null; // solo sobre rutas con datos en ambos meses
   tiendasConVenta: number;
   ticketPromedio: number | null;
+  tiendasRutero: number; // tiendas del rutero del mes en las rutas de la regional
+  tiendasRuteroConVenta: number;
+  pctTiendasConVenta: number | null; // tiendasRuteroConVenta / tiendasRutero; null sin rutero
   rutasConDatos: number;
   rutasSinDatos: string[];
   serieMensual: { mes: string; valor: number; rutasConDatos: number }[]; // mes: "YYYY-MM"

@@ -15,7 +15,6 @@ const formatoCOPCompacto = (n: number) => {
 };
 const formatoFechaCorta = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
-const etiquetaMes = (mes: string) => MESES_DISPONIBLES.find((m) => m.valor === mes)?.etiqueta ?? mes;
 
 // Variación con dirección explícita (flecha + signo), no solo color.
 function Variacion({ pct, pequeña = false }: { pct: number | null; pequeña?: boolean }) {
@@ -94,9 +93,6 @@ export function ResumenVentas({
       <header className="border-b border-gray-200 pb-5 flex items-end justify-between gap-4 flex-wrap">
         <div>
           <h1 className="brand-font text-2xl font-bold text-text-body">Ventas · {etiquetaRegional(regional)}</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Venta real por ruta (sell-out de los distribuidores; donde no llegó, los pedidos gestionados), en <span className="capitalize">{etiquetaMes(mes)}</span>.
-          </p>
         </div>
         {/* Filtros: una fila, arriba de todo lo que filtran */}
         <div className="flex gap-2">
@@ -177,9 +173,23 @@ export function ResumenVentas({
               pie={<span>compraron al menos una vez en el mes</span>}
             />
             <Tile
-              etiqueta="Ticket promedio por tienda"
-              valor={panorama.ticketPromedio ? formatoCOPCompacto(panorama.ticketPromedio) : "—"}
-              pie={<span>venta del mes ÷ tiendas con venta</span>}
+              etiqueta="% de tiendas con venta"
+              valor={
+                panorama.pctTiendasConVenta === null || !panorama.rutasConDatos
+                  ? "—"
+                  : `${panorama.pctTiendasConVenta.toLocaleString("es-CO", { maximumFractionDigits: 1 })}%`
+              }
+              pie={
+                !panorama.tiendasRutero ? (
+                  <span>sin rutero cargado este mes</span>
+                ) : !panorama.rutasConDatos ? (
+                  <span>sin venta cargada este mes</span>
+                ) : (
+                  <span>
+                    {panorama.tiendasRuteroConVenta.toLocaleString("es-CO")} de {panorama.tiendasRutero.toLocaleString("es-CO")} tiendas del rutero compraron
+                  </span>
+                )
+              }
             />
             <Tile
               etiqueta="Rutas con datos este mes"

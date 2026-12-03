@@ -444,6 +444,19 @@ def ventas_panorama(
             por_tienda[v["cliente_id"]] = por_tienda.get(v["cliente_id"], 0) + (v["valor_total"] or 0)
     tiendas_con_venta = sum(1 for valor in por_tienda.values() if valor > 0)
 
+    # % de tiendas con venta: de las tiendas del rutero de ese mes (rutas de la
+    # regional), cuántas compraron en el mes. Las que compran sin estar en el
+    # rutero no entran, para que el porcentaje no pueda pasar de 100.
+    rutero_mes = {
+        f["cliente_id"]
+        for f in _fetch_todas_las_filas(
+            lambda: supabase.table("v_clientes_rutero_mes").select("cliente_id,codigo_ruta").eq("mes", f"{mes}-01")
+        )
+        if f["codigo_ruta"] in codigos
+    }
+    compraron = {c for c, valor in por_tienda.items() if valor > 0}
+    rutero_con_venta = len(rutero_mes & compraron)
+
     detalle_rutas = []
     for r in rutas:
         c = r["codigo_ruta"]
@@ -476,6 +489,9 @@ def ventas_panorama(
         "tendenciaPct": round((base_actual - base_anterior) / base_anterior * 100, 1) if base_anterior else None,
         "tiendasConVenta": tiendas_con_venta,
         "ticketPromedio": (sum(v for v in por_tienda.values() if v > 0) / tiendas_con_venta) if tiendas_con_venta else None,
+        "tiendasRutero": len(rutero_mes),
+        "tiendasRuteroConVenta": rutero_con_venta,
+        "pctTiendasConVenta": round(rutero_con_venta / len(rutero_mes) * 100, 1) if rutero_mes else None,
         "rutasConDatos": len(con_datos),
         "rutasSinDatos": [d["codigo_ruta"] for d in detalle_rutas if not d["conDatos"]],
         "serieMensual": [
