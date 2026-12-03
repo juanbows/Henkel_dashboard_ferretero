@@ -1,6 +1,8 @@
 # Datos fuente reales (clientes, NITs, ventas) — nunca van al repo, ver Ley 1581
 Ruteros/
 Ventas/
+# Actualizaciones de datos que llegan sueltas (mismos datos reales)
+actualizaciondiciembre/
 sgi (con coordenadas)/
 sgi/
 coordenadas/

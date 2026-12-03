@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Header, type Vista } from "./components/Header";
 import { CoverageView } from "./components/CoverageView";
 import { SalesView } from "./components/SalesView";
-import { MESES_DISPONIBLES } from "./data/datosEjemplo";
+import { MES_INICIAL } from "./data/datosEjemplo";
 
 export default function App() {
   const [vistaActiva, setVistaActiva] = useState<Vista>("cobertura");
@@ -14,7 +14,7 @@ export default function App() {
   // Compartido entre Cobertura y Ventas: cambiar el mes en una vista
   // tiene que reflejarse en la otra, no quedar cada una con su propia idea
   // de "mes actual".
-  const [mes, setMes] = useState<string>(MESES_DISPONIBLES[0].valor);
+  const [mes, setMes] = useState<string>(MES_INICIAL);
   // Mismo criterio para la regional ("" = todas). Arranca en CENTRO, que es
   // donde el dashboard tiene historia completa de rutero y venta.
   const [regional, setRegional] = useState<string>("CENTRO");

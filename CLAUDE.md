@@ -7,7 +7,8 @@ Reglas que no se cambian sin preguntar:
 
 - La venta ya cargada en `ventas` no se recarga ni se corrige. Solo se cargan periodos
   nuevos.
-- Los ruteros de noviembre de 2026 no se cargan hasta que el usuario lo pida.
+- Ruteros: noviembre y diciembre de 2026 ya se cargaron (2026-12-02). Cada mes nuevo entra
+  de forma incremental, sin repetir tiendas el mismo día en una ruta.
 - Pedidos gestionados: solo cuentan como venta en ruta-meses sin sell-out (fuente
   `PEDIDO`, decisión del 2026-11-11). Nunca se suman donde ya hay sell-out.
 - No usar `supabase db push`. Las migraciones y cargas se aplican con

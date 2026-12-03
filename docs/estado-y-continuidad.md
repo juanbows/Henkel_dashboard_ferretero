@@ -1,12 +1,12 @@
 # Estado del proyecto y cómo seguir desde otra máquina
 
-Última actualización: 2026-11-11. Lo que sigue describe la base de Supabase
+Última actualización: 2026-12-02. Lo que sigue describe la base de Supabase
 (`mbfzqhgvsmlgdavhsjvt`, "Dashboard Ferretero") y el código en `main` a esa fecha.
 
 ## 1. Qué hay en la base hoy
 
-5 regionales con rutas (Centro, Antioquia, Costa, Pacífico y Oriente), 14 rutas, 37.398
-visitas de rutero, 6.686 tiendas (4.975 con coordenada) y 57.555 filas de venta: 54.326 de
+5 regionales con rutas (Centro, Antioquia, Costa, Pacífico y Oriente), 14 rutas, 43.974
+visitas de rutero (hasta diciembre de 2026), 6.736 tiendas (5.055 con coordenada) y 57.555 filas de venta: 54.326 de
 sell-out y 3.229 de pedidos gestionados que llenan los ruta-meses sin sell-out.
 
 | Ruta | Regional | Rutero 2026 | Ventas cargadas | Distribuidor |
@@ -90,8 +90,22 @@ reglas que aplicaban están escritas en las cabeceras de los SQL.
   - La hoja "VACANTE" de Pacífico de marzo.
 - **Coordenadas de los exports SGI:** solo llenan coordenadas vacías y nunca pisan las
   existentes.
-- **Noviembre 2026:** los ruteros están en `Ruteros/complemento/11. NOVIEMBRE/`, pero
-  no se cargan hasta que el usuario lo pida.
+- **Noviembre y diciembre 2026 (cargados el 2026-12-02):** vinieron en la carpeta
+  `actualizaciondiciembre/`, ignorada por git. Ver `20261202_ruteros_nov_dic_2026.sql` y
+  `supabase/etl/cargar_ruteros_nov_dic_2026.py`.
+  - Entraron noviembre en Centro (007 a 011), 006, Costa y Pacífico, y diciembre en 006,
+    Costa y Pacífico. No llegaron 005, 015 ni ANT-ORIENTE, ni diciembre de Centro.
+  - La hoja "KAREN ALVAREZ" se cargó como visitas MANUAL de la ESF-D-009, por decisión
+    del usuario.
+  - La hoja de Leidy Daniela Chaparro es papelera y quedó fuera.
+  - "RUTERO NOVIEMBRE 006" de esa carpeta traía fechas de diciembre y se descartó; el
+    noviembre de la 006 salió de `Ruteros/complemento/11. NOVIEMBRE/`.
+  - Octubre de la 006: la parte SGI se reemplazó por la versión nueva (321 visitas). Las
+    122 manuales se conservan.
+  - Tiendas: 50 nuevas. Otras 240 se enlazaron por nombre a tiendas existentes, porque
+    los exports SGI no traen NIT y SGI reasigna los ID.
+  - Los consolidados de venta de esa carpeta (Corbeta Centro, Corbeta Medellín, JS Tools
+    y pedidos gestionados) son idénticos a los ya cargados: no hubo venta nueva.
 - **Auto-deploy de Vercel:** está en pausa y no hay que intentar arreglarlo. El deploy
   es manual con `python3 scripts/vercel_deploy.py`, con la cuenta `juanbows`. Antes,
   verificar con `npx vercel whoami`. Ver README.
@@ -193,7 +207,11 @@ reglas que aplicaban están escritas en las cabeceras de los SQL.
      tienda con sedes en dos ciudades. La venta está congelada y no se tocó.
    - JS Tools cae 72,7 % en agosto, tal como viene en el archivo.
    - El listado de todas las tiendas tarda unos 6 s.
-5. **Decisiones pendientes de la auditoría del 2026-11-10.** Ver la sección 5. No se
+5. **Seguridad web.** Hoy el link y la API exponen sin login las tiendas con NIT, las
+   direcciones, las ventas y los recorridos. Se deja abierto a propósito mientras el
+   usuario termina de cargar información. Las recomendaciones para cerrarlo están en
+   `docs/temas-seguridad-web.md`. El NIT debe seguir visible.
+6. **Decisiones pendientes de la auditoría del 2026-11-10.** Ver la sección 5. No se
    tocó nada; cada punto espera la respuesta del usuario.
 
 Hecho el 2026-11-04: se eliminaron de la base las rutas papeleras ESF-D-012 y 099,
