@@ -6,34 +6,27 @@ en vivo — ver "Estado actual" abajo.
 
 ## Desarrollo local
 
-Necesitás DOS procesos corriendo: el backend (`app/api/`) y este frontend.
+Se necesitan dos procesos: la API (`app/api/`) y este frontend.
 
 ```bash
-# Terminal 1 — backend, ver app/api/README.md para el detalle
+# Terminal 1 — API, ver app/api/README.md
 cd app/api
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # completar SUPABASE_SERVICE_ROLE_KEY, ver app/api/README.md
 uvicorn index:app --reload --port 8000
 
 # Terminal 2 — este frontend
 cd app
 npm install
-cp .env.local.example .env.local   # si no existe, ver mas abajo
 npm run dev
 ```
 
-`app/.env.local` (gitignored, no se comitea) tiene que traer:
-```
-VITE_API_BASE=http://localhost:8000
-```
-Sin esto, el frontend intenta hablarle al backend por el mismo origen (`""`), que
-funciona en producción (Vercel) pero no en desarrollo local donde Vite y uvicorn corren
-en puertos separados.
+Vite reenvía `/api/*` a `http://localhost:8000` (ver `vite.config.ts`). Si la API corre
+en otra dirección, definir `VITE_API_BASE` en `app/.env.local` (ver `.env.local.example`).
 
 ## Estado actual (2026-08-06)
 
-Todo lee datos reales de Supabase salvo `AlertsView` (`src/data/datosEjemplo.ts`, la
+Todo lee datos reales (la base unificada de `datos/`, servida por la API) salvo `AlertsView` (`src/data/datosEjemplo.ts`, la
 tabla `alertas` existe en el esquema pero nada la llena todavía — no hay ni siquiera un
 concepto de "qué dispara una alerta" definido).
 
@@ -46,9 +39,7 @@ concepto de "qué dispara una alerta" definido).
 - **Filtro de mes**: compartido entre Cobertura y Ventas (estado en `App.tsx`), acotado a
   feb-jul 2026 — el rango real donde hay rutero cargado.
 
-Nada de esto lee Supabase directo desde el navegador: RLS está cerrado a
-`anon`/`authenticated` a propósito (sin capa de auth todavía), así que todo pasa por el
-backend en `app/api/` — ver ese README para cómo está armado y cómo se despliega.
+El navegador no lee los datos directamente: todo pasa por la API de `app/api/`.
 
 ## Estructura
 

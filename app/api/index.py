@@ -1,13 +1,9 @@
-"""API minima del dashboard — unico lugar que usa la key service_role.
+"""API del dashboard. Lee la base unificada en local (base_local.py).
 
-El navegador nunca ve esta key: llama a esta API, y esta API llama a Supabase.
-Lee de vistas SQL (supabase/migrations/*_agrega_vistas_*.sql) en vez de tocar
-las tablas directamente, para no repetir joins/casteos en Python.
-
-Vive en app/api/ (no en una carpeta backend/ aparte) porque asi lo espera
-Vercel: se despliega como funcion serverless de Python en el MISMO proyecto
-que el frontend, con app/vercel.json reescribiendo /api/* hacia esta funcion
--- produccion es mismo origen, sin CORS. Ver app/api/README.md.
+Desde el 2026-12-10 el dashboard ya no depende de Supabase ni de Vercel: la
+base de Supabase se exportó a un Excel (datos/*base_unificada*.xlsx) y esta
+API lo consulta en local con las mismas vistas que tenía Supabase
+(supabase/migrations/). Los endpoints y sus respuestas no cambiaron.
 
 Cubre los datos REALES del dashboard: puntos del mapa, rutas, recorrido,
 ventas por ruta, y el detalle dia a dia de cada ruta (el "rutero" combina
@@ -15,69 +11,27 @@ programacion real de rutas_puntos con venta real de la tabla ventas -- ver
 rutero_de_ruta mas abajo). Lo unico que sigue siendo ejemplo en el frontend
 es AlertsView.
 
-Desarrollo local:
+Ejecutar (ver README.md en la raíz):
     cd app/api
     python3 -m venv venv && source venv/bin/activate
     pip install -r requirements.txt
-    cp .env.example .env   # y pegar la service_role key (nunca se comitea)
-    uvicorn index:app --reload --port 8000
+    uvicorn index:app --port 8000
 """
 
-import os
-
-import httpx
-from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from supabase import create_client, Client
 
-load_dotenv()
+from base_local import BaseLocal
 
-SUPABASE_URL = os.environ["SUPABASE_URL"]
-SUPABASE_SERVICE_ROLE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
-
-
-class _TransporteConReintento(httpx.BaseTransport):
-    """Supabase cierra las conexiones keep-alive que quedan inactivas un par de
-    minutos, y httpx reusa el socket muerto: la PRIMERA consulta de cada
-    rafaga fallaba con "Server disconnected" -> 500 sin headers CORS. Con la
-    vista de Ventas pidiendo varios endpoints a la vez se volvio frecuente.
-    Se reintenta una sola vez, y solo lecturas (GET): el pool ya descarto la
-    conexion rota, el reintento abre una nueva."""
-
-    def __init__(self, interno: httpx.BaseTransport):
-        self.interno = interno
-
-    def handle_request(self, request: httpx.Request) -> httpx.Response:
-        try:
-            return self.interno.handle_request(request)
-        except (httpx.RemoteProtocolError, httpx.ReadError):
-            if request.method != "GET":
-                raise
-            return self.interno.handle_request(request)
-
-    def close(self) -> None:
-        self.interno.close()
-
-
-# Todas las consultas de esta API pasan por esta sesion httpx de PostgREST.
-# Va en HTTP/1.1, no en el HTTP/2 que trae postgrest: FastAPI atiende los
-# endpoints sincronos en varios hilos a la vez, y el cliente sincrono de httpx
-# compartiendo una sola conexion HTTP/2 entre hilos fallaba con
-# "LocalProtocolError: Invalid input StreamInputs.SEND_HEADERS in state 5"
-# cuando la pagina pedia varios endpoints juntos (2026-11-04). En HTTP/1.1 el
-# pool abre una conexion por peticion simultanea.
-supabase.postgrest.session._transport = _TransporteConReintento(httpx.HTTPTransport())
+# Mismo nombre que tenía el cliente de Supabase: los endpoints le hacen las
+# mismas consultas (table/select/eq/in_/gte/lt/lte/order/limit/range/execute).
+supabase = BaseLocal()
 
 app = FastAPI(title="Dashboard rutas ferretero — API")
 
-# Solo importa en desarrollo local (Vite en 5173, esta API en 8000 aparte).
-# En produccion el frontend y esta funcion viven en el mismo dominio de
-# Vercel (ver app/vercel.json) asi que el navegador nunca dispara CORS.
-# Sigue sin haber capa de auth (ver documento de arquitectura, JWT+roles) —
-# cualquiera con la URL publica tiene acceso de lectura via service_role.
+# La página (Vite, puerto 5173) llama a esta API por el proxy de
+# app/vite.config.ts; CORS queda para quien la llame directo desde el
+# navegador. No hay capa de autenticación: la API solo escucha en el equipo.
 app.add_middleware(
     CORSMiddleware,
     # 5174: copia del diseño anterior (etiqueta visual-original) para comparar
@@ -89,13 +43,10 @@ app.add_middleware(
 
 
 def _fetch_todas_las_filas(fabrica_query, tamano_pagina: int = 1000) -> list:
-    """PostgREST (Supabase) limita cada respuesta a 1000 filas por default --
-    sin esto, un select() de una tabla con mas de 1000 filas se trunca en
-    silencio (paso real: /api/puntos-venta devolvia 1000 de ~2017 puntos,
-    cortando justo a los clientes con cliente_id mas alto -- los agregados en
-    la ampliacion de 6 meses -- y por eso el trazado de rutas con esos
-    clientes quedaba roto). fabrica_query es una funcion que arma un query
-    builder nuevo en cada pagina (no se puede reusar uno ya ejecutado).
+    """Trae todas las filas en paginas de 1000. Venia de PostgREST (Supabase),
+    que cortaba cada respuesta en 1000 filas; con la base local no hace falta
+    paginar, pero se conserva para no tocar los endpoints. fabrica_query es
+    una funcion que arma una consulta nueva en cada pagina.
     """
     filas: list = []
     inicio = 0

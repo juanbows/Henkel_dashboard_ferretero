@@ -64,3 +64,6 @@ supabase/etl/coordenadas_sospechosas.json
 # Guiones de video: nombran tiendas concretas con sus fechas de compra para
 # poder grabar la demo. El caso KAM sí va al repo porque es solo agregado.
 Guion_Video_*.docx
+
+# Caché DuckDB que la API arma a partir del Excel de datos/ (se regenera sola)
+datos/.cache/

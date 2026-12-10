@@ -1,7 +1,25 @@
 # Estado del proyecto y cómo seguir desde otra máquina
 
-Última actualización: 2026-12-02. Lo que sigue describe la base de Supabase
-(`mbfzqhgvsmlgdavhsjvt`, "Dashboard Ferretero") y el código en `main` a esa fecha.
+## 0. Cambio de 2026-12-10: la aplicación pasa a modo local
+
+El proyecto se entregó a otro equipo y se desvinculó de los servicios en la nube:
+
+- La base de Supabase (`mbfzqhgvsmlgdavhsjvt`) se unificó y exportó a Excel el
+  2026-12-03. Ese Excel está en `datos/` y es ahora la única fuente de la aplicación.
+- La API (`app/api/`) lee el Excel con DuckDB (`app/api/base_local.py`). Las vistas se
+  reproducen con la misma lógica que en Supabase. Se validaron contra las hojas de
+  resumen del Excel: rutas, tienda-mes, visitas, venta total y última visita coinciden
+  sin diferencias. "Última compra" y "Tiendas con venta" difieren en pocas filas porque
+  el Excel se calculó contando solo filas de venta positivas, mientras que las vistas
+  (igual que en Supabase) toman el neto del día.
+- Se retiró el despliegue en Vercel (`app/vercel.json`, `scripts/vercel_deploy.py`).
+  La aplicación corre en `localhost` según el README de la raíz.
+- `supabase/` queda como histórico. Las secciones siguientes describen el estado de la
+  base al 2026-12-02 y las reglas con que se cargó; siguen siendo la referencia para
+  entender los datos del Excel.
+
+Última actualización de lo que sigue: 2026-12-02 (base de Supabase
+`mbfzqhgvsmlgdavhsjvt`, "Dashboard Ferretero").
 
 ## 1. Qué hay en la base hoy
 

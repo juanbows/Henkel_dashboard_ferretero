@@ -1,11 +1,10 @@
 // Cliente del backend (FastAPI) — unico lugar del frontend que sabe la URL
-// de la API real. El navegador nunca habla con Supabase directamente.
+// de la API. El navegador no habla con ninguna base de datos directamente.
 //
-// En produccion (Vercel) el backend vive en el mismo proyecto como funcion
-// serverless de Python (app/api/index.py) bajo /api/*, asi que el frontend
-// le habla al mismo origen -- API_BASE queda vacio (sin CORS, sin URL
-// externa). En desarrollo local, VITE_API_BASE (definido en app/.env.local,
-// no comiteado) apunta al uvicorn local.
+// La API corre en local (uvicorn en app/api, puerto 8000) y lee la base
+// unificada en Excel de datos/. En desarrollo, el proxy de vite.config.ts
+// manda /api/* a ese uvicorn, asi que API_BASE queda vacio. VITE_API_BASE
+// (opcional, en app/.env.local) solo hace falta si la API vive en otra URL.
 export const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 
 export type RutaResumen = {

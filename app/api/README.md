@@ -1,23 +1,19 @@
 # API — dashboard de rutas comerciales
 
-API mínima en FastAPI. Es el único lugar del proyecto que usa la key `service_role` de
-Supabase — el navegador nunca la ve; el frontend solo le habla a esta API.
+API mínima en FastAPI. Lee la base unificada en Excel de `datos/` y la sirve al
+frontend; el navegador no accede a los datos de otra forma.
 
-## Por qué existe
+## Cómo obtiene los datos
 
-RLS sigue cerrado a `anon`/`authenticated` a propósito (ver documento de arquitectura:
-plan de JWT + roles pendiente). Mientras tanto, esta API expone de forma controlada
-solo lo que el dashboard necesita leer, en vez de abrir las tablas directamente.
+`base_local.py` busca el Excel (variable `BASE_EXCEL` o el `datos/*base_unificada*.xlsx`
+más reciente), carga las hojas Rutas, Tiendas, Rutero y Ventas en una base DuckDB
+(`datos/.cache/`, ignorada por git) y materializa ahí las mismas vistas que antes
+existían en Supabase (`v_rutas_resumen`, `v_ventas_ruta_mes`, `v_clientes_resumen`,
+etc.). La base se rehace sola cuando cambia el Excel.
 
-## Dónde vive y cómo se despliega
-
-Vive en `app/api/index.py` (no en una carpeta `backend/` aparte) porque así lo espera
-Vercel: cualquier archivo `.py` bajo `api/` con una variable `app` (ASGI) se despliega
-como función serverless de Python, en el **mismo proyecto y dominio** que el frontend
-(`app/vercel.json` reescribe `/api/*` hacia esta función). Eso significa que en
-producción el frontend le habla al backend por el mismo origen — no hace falta CORS ni
-una URL externa. `app/src/api.ts` refleja esto: `API_BASE` es `""` salvo que
-`VITE_API_BASE` diga lo contrario (ver `app/.env.local`, no comiteado).
+`BaseLocal` imita la parte del cliente de Supabase que usa `index.py`
+(`table().select().eq().order().range().execute()`), así que los endpoints no cambiaron
+al pasar a modo local.
 
 ## Desarrollo local
 
@@ -26,17 +22,10 @@ cd app/api
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
-# completar SUPABASE_SERVICE_ROLE_KEY en .env (nunca se comitea, ver .gitignore)
 uvicorn index:app --reload --port 8000
 ```
 
-La key se consigue con `supabase projects api-keys --project-ref mbfzqhgvsmlgdavhsjvt --reveal`
-(sesión de CLI ya autenticada) — no pedirla ni pegarla en el chat.
-
-En producción esas mismas variables (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) se
-configuran como Environment Variables del proyecto en el dashboard de Vercel, no en un
-archivo — Vercel las inyecta a la función serverless en build/runtime.
+No requiere variables de entorno ni credenciales.
 
 ## Endpoints
 
@@ -45,7 +34,7 @@ archivo — Vercel las inyecta a la función serverless en build/runtime.
 | `GET /api/health` | chequeo simple |
 | `GET /api/rutas` | rutas reales (sin las ocultas) con conteo de puntos de venta en rutero, regional y distribuidores con venta |
 | `GET /api/resumen?regional=COSTA` | puntos de venta EN RUTERO y cuántos siguen sin coordenada (regional opcional) |
-| `GET /api/puntos-venta?ruta=ESF-D-007` | puntos con coordenada, como GeoJSON (ruta opcional; sin ruta acepta `regional`; pagina internamente para saltar el límite de 1000 filas de PostgREST) |
+| `GET /api/puntos-venta?ruta=ESF-D-007` | puntos con coordenada, como GeoJSON (ruta opcional; sin ruta acepta `regional`) |
 | `GET /api/rutas/{codigo_ruta}/recorrido?fecha=YYYY-MM-DD` | secuencia ordenada de un día real de esa ruta (sin `fecha` ni `mes`, usa el día con más puntos de toda la historia) |
 | `GET /api/rutas/{codigo_ruta}/recorrido?mes=YYYY-MM` | igual, pero "el mejor día" se busca solo dentro de ese mes (404 honesto si la ruta no tiene datos ese mes) |
 | `GET /api/ventas/por-ruta?mes=YYYY-MM` | venta real agregada por ruta ese mes |
@@ -54,8 +43,8 @@ archivo — Vercel las inyecta a la función serverless en build/runtime.
 | `GET /api/rutas/{codigo_ruta}/rutero` | día a día de la ruta, toda la historia cargada: `puntosProgramados` (real, `rutas_puntos`) + `ventaTotal`/`clientesConVenta` (real, tabla `ventas` por ruta+fecha_pedido) |
 | `GET /api/rutas/{codigo_ruta}/paradas?fecha=YYYY-MM-DD` | paradas de un día: orden, cliente, y fecha de su visita anterior en esa misma ruta (real, `rutas_puntos`). 404 si esa ruta no tuvo rutero programado ese día exacto — no es una falla de conexión, ver `app/src/api.ts` (`SinDatosError`) |
 
-Todos leen de vistas SQL (`supabase/migrations/*_agrega_vistas_*.sql`), no de las tablas
-directamente — evita repetir joins/casteos en Python.
+Todos leen de vistas (definidas en `base_local.py`, con la misma lógica que las de
+`supabase/migrations/`), no de las tablas directamente.
 
 **Sobre `rutero`/`paradas`**: hasta el 2026-08-06 estos devolvían venta real por punto
 (`rutas_puntos.sell_out_referencia`, la columna "SELL OUT" del propio Excel del rutero).
@@ -76,7 +65,6 @@ todavía.
 
 ## Seguridad
 
-No hay ninguna capa de autenticación — cualquiera con la URL pública tiene acceso de
-lectura completo vía `service_role` a estos endpoints. Antes de que este dashboard
-maneje algo más sensible que lecturas agregadas, hay que agregar auth (JWT + roles,
-como ya está planteado en el documento de arquitectura).
+No hay autenticación. La API está pensada para correr en el equipo de quien la usa
+(`localhost`); no debe exponerse en una red pública, porque los endpoints devuelven datos
+de clientes.

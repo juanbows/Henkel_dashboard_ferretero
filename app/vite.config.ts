@@ -13,5 +13,10 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     port: 5173,
+    // La API local (uvicorn en app/api) atiende /api/*; el proxy evita CORS
+    // y deja API_BASE vacío, igual que cuando el frontend y la API comparten origen.
+    proxy: {
+      "/api": "http://localhost:8000",
+    },
   },
 });
